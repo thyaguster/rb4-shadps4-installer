@@ -148,7 +148,8 @@ public partial class LauncherWindow : Window
             EmulatorUpdateDetailText.Text = emu.UpdateAvailable
                 ? $"Installed: {installedText}  →  Latest: {latestText} (update available)"
                 : $"Installed: {installedText}  •  Latest: {latestText}";
-            UpdateEmulatorButton.IsEnabled = !_isUpdatingComponent;
+            var emuChecked = emu.LatestRelease is not null;
+            UpdateEmulatorButton.IsEnabled = !_isUpdatingComponent && emuChecked && (emu.UpdateAvailable || string.IsNullOrWhiteSpace(emu.InstalledTag));
             RollbackEmulatorButton.IsEnabled = !_isUpdatingComponent && emu.RollbackAvailable;
         }
 
@@ -163,12 +164,19 @@ public partial class LauncherWindow : Window
         }
         else
         {
-            var dxInstalled = dx.DeluxeInstalled ? (dx.InstalledCommit ?? "installed (untracked)") : "not installed";
+            var dxInstalled = !dx.DeluxeInstalled
+                ? "not installed"
+                : !string.IsNullOrWhiteSpace(dx.InstalledCommit)
+                    ? dx.InstalledCommit
+                    : dx.InstalledDate is not null
+                        ? $"installed ({dx.InstalledDate.Value.ToLocalTime():MMM d, yyyy})"
+                        : "installed";
             var dxLatest = dx.LatestCommit ?? (dx.Error is not null ? "check failed" : "not checked");
             Rb4dxUpdateDetailText.Text = dx.UpdateAvailable
                 ? $"Installed: {dxInstalled}  →  Latest: {dxLatest} (update available)"
                 : $"Installed: {dxInstalled}  •  Latest: {dxLatest}";
-            UpdateRb4dxButton.IsEnabled = !_isUpdatingComponent;
+            var dxChecked = !string.IsNullOrWhiteSpace(dx.LatestCommit);
+            UpdateRb4dxButton.IsEnabled = !_isUpdatingComponent && dxChecked && (dx.UpdateAvailable || !dx.DeluxeInstalled);
             RollbackRb4dxButton.IsEnabled = !_isUpdatingComponent && dx.RollbackAvailable;
         }
     }
@@ -981,6 +989,15 @@ public partial class LauncherWindow : Window
         try
         {
             ShadPs4SettingsService.Save(userDir, settings);
+            if (!string.IsNullOrWhiteSpace(_environment?.ShadPs4Directory))
+            {
+                var emulatorUserDir = Path.Combine(_environment.ShadPs4Directory, "emulator", "user");
+                if (Directory.Exists(emulatorUserDir) &&
+                    !Path.GetFullPath(emulatorUserDir).Equals(Path.GetFullPath(userDir), StringComparison.OrdinalIgnoreCase))
+                {
+                    ShadPs4SettingsService.Save(emulatorUserDir, settings);
+                }
+            }
             SaveUiScalePreferences();
             SettingsSaveFeedbackText.Text = "Saved to config.json!";
             SettingsSaveFeedbackText.Foreground = new SolidColorBrush(Color.FromRgb(0x43, 0xD1, 0x7A));

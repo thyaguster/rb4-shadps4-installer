@@ -47,6 +47,7 @@ internal sealed record ShadPs4Settings(
         PresentMode = "Mailbox",
         VblankFrequency = 60,
         VolumeSlider = 100,
+        NeoMode = false,
         PipelineCacheEnabled = true,
         BackgroundControllerInput = true,
         CursorState = 1

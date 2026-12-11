@@ -47,6 +47,12 @@ internal static class GameLaunchService
 
         try
         {
+            // Prefer shadPS4QtLauncher.exe (-d -g) because it resolves the portable user\ profile
+            // beside the launcher rather than emulator\user\.
+            var qtLauncher = ShadPs4Locator.FindLauncherExecutable(shadPs4Directory);
+            if (qtLauncher is not null)
+                return qtLauncher;
+
             var managedEmulator = Path.Combine(shadPs4Directory, "emulator", "shadPS4.exe");
             if (File.Exists(managedEmulator))
                 return managedEmulator;
@@ -55,8 +61,7 @@ internal static class GameLaunchService
             if (File.Exists(directEmulator))
                 return directEmulator;
 
-            return Directory.EnumerateFiles(shadPs4Directory, "shadPS4.exe", SearchOption.AllDirectories).FirstOrDefault()
-                ?? ShadPs4Locator.FindLauncherExecutable(shadPs4Directory);
+            return Directory.EnumerateFiles(shadPs4Directory, "shadPS4.exe", SearchOption.AllDirectories).FirstOrDefault();
         }
         catch (UnauthorizedAccessException) { return null; }
         catch (IOException) { return null; }
@@ -80,8 +85,7 @@ internal static class GameLaunchService
         {
             WorkingDirectory = Path.GetDirectoryName(executable)!,
             UseShellExecute = false,
-            CreateNoWindow = true,
-            WindowStyle = ProcessWindowStyle.Hidden
+            CreateNoWindow = true
         };
 
         return Process.Start(startInfo)

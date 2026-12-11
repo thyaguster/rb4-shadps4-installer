@@ -101,6 +101,14 @@ public partial class MainWindow : Window
             await CheckForAppUpdatesAsync(showCurrentStatus: false, promptForUpdate: true);
         if (!_isFirstRun && AutoCheckComponentUpdatesCheck.IsChecked == true)
             await CheckComponentsPassiveAsync();
+        else if (!_isFirstRun)
+            ApplyMainComponentReport(await ComponentUpdateService.CheckAllAsync(
+                ShadPs4InstallText.Text.Trim(),
+                UserDirectoryText.Text.Trim(),
+                _detectedGame,
+                checkApp: false,
+                checkComponents: false,
+                CancellationToken.None));
     }
 
     private void RefreshInstallationRecovery()
@@ -552,10 +560,10 @@ public partial class MainWindow : Window
             Grid.SetColumn(ContentModeRadio, hasDetectedGame ? 1 : 2);
             Grid.SetColumnSpan(ContentModeRadio, hasDetectedGame ? 2 : 1);
             DeluxeModeTitle.Text = hasDetectedGame
-                ? (_detectedGame!.DeluxeInstalled ? "Repair RB4 Deluxe" : "Install RB4 Deluxe")
+                ? (_detectedGame!.DeluxeInstalled ? "Updates & Maintenance" : "Install RB4 Deluxe")
                 : "RB4 Deluxe";
             DeluxeModeDescription.Text = hasDetectedGame
-                ? (_detectedGame!.DeluxeInstalled ? "Repair or update the existing Deluxe mod" : "Add Deluxe to the detected base game")
+                ? (_detectedGame!.DeluxeInstalled ? "Check or update RB4 Deluxe and shadPS4" : "Add Deluxe to the detected base game")
                 : "Install or repair the Deluxe mod";
 
             BaseSourcePanel.Visibility = hasDetectedGame || contentMode ? Visibility.Collapsed : Visibility.Visible;
@@ -573,13 +581,6 @@ public partial class MainWindow : Window
                 ? Visibility.Collapsed : Visibility.Visible;
             InstallButton.Visibility = hideGameUpdateFields ? Visibility.Collapsed : Visibility.Visible;
             InstallButton.IsEnabled = !hideInstalledDeluxeFields;
-
-            if (hasDetectedGame)
-            {
-                var version = string.IsNullOrWhiteSpace(_detectedGame!.Version) ? "Version unavailable" : $"Version {_detectedGame.Version}";
-                DeluxeMaintenanceGameText.Text = $"{_detectedGame.TitleId}  •  {version}  •  RB4DX detected";
-                DeluxeMaintenanceTargetText.Text = Path.Combine(_detectedGame.GameLibrary, _detectedGame.TitleId);
-            }
         }
     }
 
@@ -735,7 +736,7 @@ public partial class MainWindow : Window
         AddonPanelTitle.Text = "Add DLC & custom songs";
         InstalledContentButton.Content = $"♫  Content ({detected.AddonCount:N0})";
         InstalledContentButton.Visibility = Visibility.Visible;
-        ContentModeRadio.IsChecked = true;
+        DeluxeModeRadio.IsChecked = true;
         DetectedInstallPanel.Visibility = Visibility.Visible;
         _settingsVisible = false;
         UpdateSettingsVisibility();
@@ -2586,13 +2587,13 @@ public partial class MainWindow : Window
                 checkApp: false,
                 checkComponents: true,
                 cts.Token);
-            ApplyMainComponentReport(report);
+            ApplyMainComponentReport(report, showCheckSummaryBanner: true);
 
             var updates = new List<string>();
             if (report.Emulator.UpdateAvailable) updates.Add($"shadPS4 ({report.Emulator.LatestRelease?.Tag})");
             if (report.Rb4dx.UpdateAvailable) updates.Add($"RB4DX ({report.Rb4dx.LatestCommit})");
             if (updates.Count > 0)
-                ShowStatus($"Updates available: {string.Join(", ", updates)}. Open Settings to update.", error: false);
+                ShowStatus($"Updates available: {string.Join(", ", updates)}.", error: false);
         }
         catch { }
     }
@@ -2600,7 +2601,11 @@ public partial class MainWindow : Window
     private async void CheckComponentsClicked(object sender, RoutedEventArgs e)
     {
         CheckComponentsButton.IsEnabled = false;
+        CheckMaintenanceUpdatesButton.IsEnabled = false;
         ComponentUpdatesSummaryText.Text = "Checking GitHub for shadPS4 fork and RB4 Deluxe updates...";
+        DeluxeMaintenanceForkText.Text = "Checking GitHub...";
+        DeluxeMaintenanceRb4dxText.Text = "Checking GitHub...";
+        MaintenanceUpdateBanner.Visibility = Visibility.Collapsed;
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -2611,36 +2616,132 @@ public partial class MainWindow : Window
                 checkApp: false,
                 checkComponents: true,
                 cts.Token);
-            ApplyMainComponentReport(report);
+            ApplyMainComponentReport(report, showCheckSummaryBanner: true);
         }
         catch (Exception ex)
         {
             ComponentUpdatesSummaryText.Text = "Check failed: " + ex.Message;
+            DeluxeMaintenanceForkText.Text = "Check failed";
+            DeluxeMaintenanceRb4dxText.Text = "Check failed";
+            SetMaintenanceBanner("Could not check for updates: " + ex.Message, isWarning: true);
         }
         finally
         {
             CheckComponentsButton.IsEnabled = true;
+            CheckMaintenanceUpdatesButton.IsEnabled = true;
         }
     }
 
-    private void ApplyMainComponentReport(ComponentUpdateReport report)
+    private void ApplyMainComponentReport(ComponentUpdateReport report, bool showCheckSummaryBanner = false)
     {
         _componentReport = report;
+        var emuLatest = report.Emulator.LatestRelease?.Tag
+            ?? (report.Emulator.Error is not null ? "check failed" : "not checked yet");
         var emuText = report.Emulator.Channel == ManagedEmulatorChannel.None
-            ? "shadPS4: not configured"
+            ? "not configured"
             : report.Emulator.UpdateAvailable
-                ? $"shadPS4: {report.Emulator.InstalledTag ?? "?"} → {report.Emulator.LatestRelease?.Tag} (update available)"
-                : $"shadPS4: {report.Emulator.InstalledTag ?? "untracked"} (latest: {report.Emulator.LatestRelease?.Tag ?? "?"})";
+                ? $"{report.Emulator.InstalledTag ?? "installed"} → {emuLatest} (update available)"
+                : $"{report.Emulator.InstalledTag ?? "untracked"} (latest: {emuLatest})";
 
+        var dxLatest = report.Rb4dx.LatestCommit
+            ?? (report.Rb4dx.Error is not null ? "check failed" : "not checked yet");
+        var dxInstalledLabel = !report.Rb4dx.DeluxeInstalled
+            ? "not installed"
+            : !string.IsNullOrWhiteSpace(report.Rb4dx.InstalledCommit)
+                ? report.Rb4dx.InstalledCommit
+                : report.Rb4dx.InstalledDate is not null
+                    ? $"installed ({report.Rb4dx.InstalledDate.Value.ToLocalTime():MMM d, yyyy})"
+                    : "installed";
         var dxText = _detectedGame is null
-            ? "RB4DX: no game detected"
+            ? "no game detected"
             : report.Rb4dx.UpdateAvailable
-                ? $"RB4DX: {report.Rb4dx.InstalledCommit ?? "?"} → {report.Rb4dx.LatestCommit} (update available)"
-                : $"RB4DX: {(report.Rb4dx.DeluxeInstalled ? report.Rb4dx.InstalledCommit ?? "installed" : "not installed")} (latest: {report.Rb4dx.LatestCommit ?? "?"})";
+                ? $"{dxInstalledLabel} → {dxLatest} (update available)"
+                : $"{dxInstalledLabel} (latest: {dxLatest})";
 
-        ComponentUpdatesSummaryText.Text = $"{emuText}  •  {dxText}";
-        UpdateRb4dxMainButton.IsEnabled = _detectedGame is not null;
+        ComponentUpdatesSummaryText.Text = $"shadPS4: {emuText}  •  RB4DX: {dxText}";
+        DeluxeMaintenanceForkText.Text = emuText;
+        DeluxeMaintenanceRb4dxText.Text = dxText;
+        var emuChecked = report.Emulator.LatestRelease is not null;
+        var emuCanUpdate = emuChecked && (report.Emulator.UpdateAvailable || string.IsNullOrWhiteSpace(report.Emulator.InstalledTag));
+        var dxChecked = !string.IsNullOrWhiteSpace(report.Rb4dx.LatestCommit);
+        var dxCanUpdate = _detectedGame is not null && dxChecked && (report.Rb4dx.UpdateAvailable || !report.Rb4dx.DeluxeInstalled);
+
+        UpdateForkMaintenanceButton.IsEnabled = report.Emulator.Channel != ManagedEmulatorChannel.None && emuCanUpdate;
+        UpdateRb4dxMaintenanceButton.IsEnabled = dxCanUpdate;
+        UpdateRb4dxMainButton.IsEnabled = dxCanUpdate;
         RollbackRb4dxMainButton.IsEnabled = _detectedGame is not null && report.Rb4dx.RollbackAvailable;
+
+        if (!showCheckSummaryBanner) return;
+
+        var errors = new[] { report.Emulator.Error, report.Rb4dx.Error }.Where(e => !string.IsNullOrWhiteSpace(e)).ToArray();
+        var updates = new List<string>();
+        if (report.Emulator.UpdateAvailable) updates.Add($"shadPS4 fork ({report.Emulator.LatestRelease?.Tag})");
+        if (report.Rb4dx.UpdateAvailable) updates.Add($"RB4 Deluxe ({report.Rb4dx.LatestCommit})");
+
+        if (updates.Count > 0)
+            SetMaintenanceBanner($"Updates available: {string.Join(" and ", updates)}.", isWarning: false, isUpdateAvailable: true);
+        else if (errors.Length > 0)
+            SetMaintenanceBanner($"Update check had an issue: {errors[0]}", isWarning: true);
+        else
+            SetMaintenanceBanner("Up to date — your shadPS4 fork and RB4 Deluxe match the latest available builds.", isWarning: false);
+    }
+
+    private void SetMaintenanceBanner(string message, bool isWarning, bool isUpdateAvailable = false)
+    {
+        MaintenanceUpdateBannerText.Text = message;
+        if (isWarning)
+        {
+            MaintenanceUpdateBanner.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2A, 0x1B, 0x15));
+            MaintenanceUpdateBanner.BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xC4, 0x7A, 0x2C));
+            MaintenanceUpdateBannerText.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF5, 0xB8, 0x5C));
+        }
+        else if (isUpdateAvailable)
+        {
+            MaintenanceUpdateBanner.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x12, 0x20, 0x33));
+            MaintenanceUpdateBanner.BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x3B, 0x82, 0xF6));
+            MaintenanceUpdateBannerText.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8C, 0xC2, 0xFF));
+        }
+        else
+        {
+            MaintenanceUpdateBanner.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x14, 0x27, 0x1C));
+            MaintenanceUpdateBanner.BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x31, 0x8E, 0x52));
+            MaintenanceUpdateBannerText.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x43, 0xD1, 0x7A));
+        }
+        MaintenanceUpdateBanner.Visibility = Visibility.Visible;
+    }
+
+    private async void UpdateEmulatorMainClicked(object sender, RoutedEventArgs e)
+    {
+        UpdateForkMaintenanceButton.IsEnabled = false;
+        try
+        {
+            var progress = new Progress<InstallProgress>(p => ShowStatus($"{p.Message} ({p.Percent:0}%)", error: false));
+            var result = await ComponentUpdateService.UpdateEmulatorAsync(
+                ShadPs4InstallText.Text.Trim(),
+                _componentReport?.Emulator.LatestRelease,
+                progress,
+                CancellationToken.None);
+
+            ShadPs4InstallText.Text = PathUtility.Normalize(result.Directory);
+            if (ManagedEmulatorProfile.IsLlysixRb4(result.Directory))
+            {
+                _rb4EmulatorReleaseTag = result.Version;
+                UserDirectoryText.Text = PathUtility.Normalize(ManagedEmulatorProfile.GetPortableUserDirectory(result.Directory));
+                SetAutoAddonDirectory();
+            }
+            SavePreferences();
+            RefreshEmulatorRollbackStatus();
+            await CheckComponentsPassiveAsync();
+            ShowStatus($"shadPS4 updated to {result.Version}.", error: false);
+        }
+        catch (Exception ex)
+        {
+            ShowStatus("shadPS4 update failed: " + ex.Message, true);
+        }
+        finally
+        {
+            UpdateForkMaintenanceButton.IsEnabled = true;
+        }
     }
 
     private async void UpdateRb4dxMainClicked(object sender, RoutedEventArgs e)

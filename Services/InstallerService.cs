@@ -211,6 +211,8 @@ internal sealed class InstallerService
             }
             transaction.Commit();
             InstallationRecoveryService.Complete(recovery);
+            if (!string.IsNullOrWhiteSpace(request.DeluxeSource))
+                await ComponentUpdateService.RecordInstalledRb4dxFromInstallerAsync(request.UserDirectory, token);
             progress.Report(new InstallProgress(100, "Installation complete"));
             return new InstallOutcome(installedContentCount, skippedExistingContentCount);
         }

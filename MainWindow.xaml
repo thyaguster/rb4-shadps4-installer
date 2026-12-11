@@ -33,6 +33,10 @@
                     <Button x:Name="HealthButton" Content="✓  SETUP HEALTH"
                             Style="{StaticResource SecondaryButton}" HorizontalAlignment="Stretch"
                             HorizontalContentAlignment="Left" Visibility="Collapsed" Click="ToggleHealth" />
+                    <Button x:Name="LauncherButton" Content="▶  GAME LAUNCHER"
+                            Style="{StaticResource PrimaryButton}" Padding="14,9" Margin="0,10,0,0"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            Click="OpenFullscreenLauncher" />
                 </StackPanel>
 
                 <Border Grid.Row="3" Padding="14" Background="#181D26" CornerRadius="8">
@@ -46,7 +50,7 @@
             </Grid>
         </Border>
 
-        <Grid Grid.Column="1" Margin="38,28,38,24" Background="{StaticResource BackgroundBrush}">
+        <Grid Grid.Column="1" Margin="34,20,34,18" Background="{StaticResource BackgroundBrush}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -54,25 +58,23 @@
             </Grid.RowDefinitions>
 
             <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <StackPanel>
-                    <TextBlock Text="Install Rock Band 4" FontSize="30" FontWeight="Bold" />
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,16,0">
+                    <TextBlock Text="Install Rock Band 4" FontSize="26" FontWeight="Bold" />
                     <TextBlock Text="Set up the standard game or add RB4 Deluxe to an existing shadPS4 library."
-                               Foreground="{StaticResource MutedTextBrush}" Margin="0,7,18,0" TextWrapping="Wrap" />
+                               Foreground="{StaticResource MutedTextBrush}" Margin="0,6,0,0" TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="LauncherButton" Content="▶  Launcher" Style="{StaticResource PrimaryButton}"
-                            Padding="14,9" Margin="0,0,8,0" Click="OpenFullscreenLauncher" />
                     <Button x:Name="InstalledContentButton" Content="♫  Content" Style="{StaticResource SecondaryButton}"
-                            Margin="0,0,8,0" Visibility="Collapsed" Click="ToggleInstalledContent" />
+                            Padding="13,8" Margin="0,0,8,0" Visibility="Collapsed" Click="ToggleInstalledContent" />
                     <Button x:Name="CreditsButton" Content="♥  Credits" Style="{StaticResource SecondaryButton}"
-                            Margin="0,0,8,0" Click="ToggleCredits" />
+                            Padding="13,8" Margin="0,0,8,0" Click="ToggleCredits" />
                     <Button x:Name="SettingsButton" Content="⚙  Settings" Style="{StaticResource SecondaryButton}"
-                            Click="ToggleSettings" />
+                            Padding="13,8" Click="ToggleSettings" />
                 </StackPanel>
             </Grid>
 
-            <ScrollViewer x:Name="MainScrollViewer" Grid.Row="1" Margin="0,24,0,20" VerticalScrollBarVisibility="Auto" Background="{StaticResource BackgroundBrush}">
+            <ScrollViewer x:Name="MainScrollViewer" Grid.Row="1" Margin="0,14,0,12" VerticalScrollBarVisibility="Auto" Background="{StaticResource BackgroundBrush}">
                 <StackPanel Margin="0,0,16,0">
                     <Border x:Name="InstallationRecoveryPanel" Background="#261B12" BorderBrush="#C47A2C"
                             BorderThickness="1" CornerRadius="12" Padding="18" Margin="0,0,0,14" Visibility="Collapsed">
@@ -366,10 +368,10 @@
                         </Grid>
                     </Border>
 
-                    <Border x:Name="EditionPanel" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="18">
+                    <Border x:Name="EditionPanel" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="14,12">
                         <StackPanel>
-                            <TextBlock Text="Edition" FontWeight="SemiBold" FontSize="15" />
-                            <Grid x:Name="EditionOptionsGrid" Margin="0,12,0,0">
+                            <TextBlock Text="Edition" FontWeight="SemiBold" FontSize="14" />
+                            <Grid x:Name="EditionOptionsGrid" Margin="0,8,0,0">
                                 <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
                                 <RadioButton x:Name="StandardModeRadio" GroupName="Mode" IsChecked="True" Checked="ModeChanged">
                                     <StackPanel Margin="7,0,14,0">
@@ -395,7 +397,7 @@
 
                     <Border x:Name="DetectedInstallPanel" Background="{StaticResource SuccessPanelBrush}"
                             BorderBrush="{StaticResource SuccessBorderBrush}" BorderThickness="1"
-                            CornerRadius="10" Padding="15" Margin="0,14,0,0" Visibility="Collapsed">
+                            CornerRadius="10" Padding="13,10" Margin="0,10,0,0" Visibility="Collapsed">
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <TextBlock Text="✓" Foreground="{StaticResource SuccessBrush}" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" />
@@ -407,7 +409,7 @@
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal">
                                 <Button x:Name="ShowGameUpdateButton" Content="Install game update" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" Click="ShowGameUpdate" />
-                                <Button x:Name="ShowDeluxeUpdateButton" Content="Update or reinstall Deluxe" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" Click="ShowDeluxeUpdate" />
+                                <Button x:Name="ShowDeluxeUpdateButton" Content="Reinstall from file" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" Click="ShowDeluxeUpdate" />
                             </StackPanel>
                             <Button Grid.Column="3" Content="Change paths" Style="{StaticResource SecondaryButton}" Click="ChangeDetectedPaths" />
                         </Grid>
@@ -590,12 +592,24 @@
 
                     <Border x:Name="DeluxeMaintenancePanel" Background="{StaticResource PanelBrush}"
                             BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1"
-                            CornerRadius="10" Padding="18" Margin="0,14,0,0" Visibility="Collapsed">
+                            CornerRadius="10" Padding="15" Margin="0,12,0,0" Visibility="Collapsed">
                         <StackPanel>
-                            <TextBlock Text="RB4 Deluxe maintenance" FontWeight="SemiBold" FontSize="15" />
-                            <TextBlock Text="Deluxe is already installed. Its source fields stay hidden until you choose to update or reinstall it."
-                                       Foreground="{StaticResource MutedTextBrush}" FontSize="12" Margin="0,5,0,14" TextWrapping="Wrap" />
                             <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="RB4 Deluxe &amp; shadPS4 maintenance" FontWeight="SemiBold" FontSize="15" />
+                                    <TextBlock Text="Check for LlysiX shadPS4 fork and RB4 Deluxe updates, or repair the existing installation."
+                                               Foreground="{StaticResource MutedTextBrush}" FontSize="12" Margin="0,3,12,0" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button x:Name="CheckMaintenanceUpdatesButton" Grid.Column="1" Content="Check for updates"
+                                        Style="{StaticResource SecondaryButton}" Padding="12,7" VerticalAlignment="Top"
+                                        Click="CheckComponentsClicked" />
+                            </Grid>
+                            <Border x:Name="MaintenanceUpdateBanner" Background="#10141B" BorderBrush="{StaticResource PanelBorderBrush}"
+                                    BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,10,0,0" Visibility="Collapsed">
+                                <TextBlock x:Name="MaintenanceUpdateBannerText" FontSize="12" TextWrapping="Wrap" />
+                            </Border>
+                            <Grid Margin="0,10,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="110" />
                                     <ColumnDefinition />
@@ -603,16 +617,20 @@
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <TextBlock Text="Installed game" Foreground="{StaticResource MutedTextBrush}" FontSize="12" Margin="0,0,12,9" />
-                                <TextBlock x:Name="DeluxeMaintenanceGameText" Grid.Column="1" FontSize="12" Margin="0,0,0,9" />
-                                <TextBlock Grid.Row="1" Text="Repair target" Foreground="{StaticResource MutedTextBrush}" FontSize="12" Margin="0,0,12,9" />
-                                <TextBlock x:Name="DeluxeMaintenanceTargetText" Grid.Row="1" Grid.Column="1" FontSize="12" Margin="0,0,0,9"
-                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
-                                <TextBlock Grid.Row="2" Text="Existing content" Foreground="{StaticResource MutedTextBrush}" FontSize="12" Margin="0,0,12,0" />
-                                <TextBlock Grid.Row="2" Grid.Column="1" Text="DLC and custom songs are preserved" FontSize="12" Foreground="{StaticResource SuccessBrush}" />
+                                <TextBlock Grid.Row="0" Text="shadPS4 fork" Foreground="{StaticResource MutedTextBrush}" FontSize="12" Margin="0,0,12,6" />
+                                <TextBlock x:Name="DeluxeMaintenanceForkText" Grid.Row="0" Grid.Column="1" Text="Checking..." FontSize="12" Margin="0,0,0,6" TextWrapping="Wrap" />
+                                <TextBlock Grid.Row="1" Text="RB4 Deluxe" Foreground="{StaticResource MutedTextBrush}" FontSize="12" Margin="0,0,12,0" />
+                                <TextBlock x:Name="DeluxeMaintenanceRb4dxText" Grid.Row="1" Grid.Column="1" Text="Not checked yet" FontSize="12" TextWrapping="Wrap" />
                             </Grid>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                                <Button x:Name="UpdateForkMaintenanceButton" Content="Update shadPS4 fork"
+                                        Style="{StaticResource SecondaryButton}" Padding="12,7"
+                                        Click="UpdateEmulatorMainClicked" />
+                                <Button x:Name="UpdateRb4dxMaintenanceButton" Content="Update RB4 Deluxe"
+                                        Style="{StaticResource PrimaryButton}" Padding="13,7" Margin="8,0,0,0"
+                                        Click="UpdateRb4dxMainClicked" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
 

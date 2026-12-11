@@ -1,7 +1,9 @@
 using System.IO.Compression;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Xml.Linq;
 using RB4ShadPS4Installer.Models;
 
 namespace RB4ShadPS4Installer.Services;
@@ -37,7 +39,9 @@ internal sealed record ComponentUpdateReport(
 
 internal static class ComponentUpdateService
 {
-    private const string Rb4dxCommitsApi = "https://api.github.com/repos/hmxmilohax/Rock-Band-4-Deluxe/commits/main";
+    private const string Rb4dxCommitsAtom = "https://github.com/hmxmilohax/Rock-Band-4-Deluxe/commits/main.atom";
+    private const string Rb4LatestReleasePage = "https://github.com/LlysiX/shadps4-rb4-qtlauncher/releases/latest";
+    private const string OfficialLatestReleasePage = "https://github.com/shadps4-emu/shadps4-qtlauncher/releases/latest";
     private const string Rb4BuildMarker = ".rb4-shadps4-build.json";
     private const string OfficialBuildMarker = ".rb4-shadps4-official-build.json";
     private const string Rb4dxVersionFile = ".rb4dx-version.json";
@@ -116,16 +120,41 @@ internal static class ComponentUpdateService
         var marker = ReadRb4dxMarker(userDirectory);
         var previousMarker = game is null ? null : ReadRb4dxPreviousMarker(userDirectory, game.TitleId);
 
+        var installedDate = marker?.CommitDateUtc;
+        if (installed && installedDate is null && game is not null)
+        {
+            installedDate = GetFallbackInstalledRb4dxDate(userDirectory, game);
+        }
+
         return new(
             installed,
             marker?.CommitSha,
-            marker?.CommitDateUtc,
+            installedDate,
             null,
             null,
             false,
             previousMarker is not null,
             previousMarker?.CommitSha,
             null);
+    }
+
+    public static async Task RecordInstalledRb4dxFromInstallerAsync(string userDirectory, CancellationToken token)
+    {
+        try
+        {
+            var latest = await FetchLatestRb4dxCommitAsync(token);
+            WriteRb4dxMarker(userDirectory, new Rb4dxMarker(
+                latest?.Sha ?? "installed",
+                latest?.Date ?? DateTimeOffset.UtcNow,
+                DateTimeOffset.UtcNow));
+        }
+        catch
+        {
+            WriteRb4dxMarker(userDirectory, new Rb4dxMarker(
+                "installed",
+                DateTimeOffset.UtcNow,
+                DateTimeOffset.UtcNow));
+        }
     }
 
     public static async Task<Rb4ShadPs4DownloadResult> UpdateEmulatorAsync(
@@ -135,8 +164,9 @@ internal static class ComponentUpdateService
         CancellationToken token)
     {
         EnsureShadPs4NotRunning();
+        var effectiveRelease = release is not null && string.IsNullOrWhiteSpace(release.Url) ? null : release;
 
-        var isRb4 = release?.Channel == EmulatorReleaseChannel.LlysixRb4 ||
+        var isRb4 = effectiveRelease?.Channel == EmulatorReleaseChannel.LlysixRb4 ||
                     string.IsNullOrWhiteSpace(currentShadPs4Directory) ||
                     ManagedEmulatorProfile.IsLlysixRb4(currentShadPs4Directory);
 
@@ -144,17 +174,17 @@ internal static class ComponentUpdateService
         {
             return await OfficialDownloads.DownloadRb4ShadPs4Async(
                 OfficialDownloads.Rb4ShadPs4Directory,
-                release,
+                effectiveRelease,
                 progress,
                 token);
         }
 
         var installedDir = await OfficialDownloads.DownloadShadPs4Async(
             OfficialDownloads.DefaultShadPs4Directory,
-            release,
+            effectiveRelease,
             progress,
             token);
-        return new Rb4ShadPs4DownloadResult(installedDir, release?.Tag ?? "latest", true, false);
+        return new Rb4ShadPs4DownloadResult(installedDir, effectiveRelease?.Tag ?? "latest", true, false);
     }
 
     public static EmulatorRollbackResult RollbackEmulator(string shadPs4Directory, CancellationToken token)
@@ -283,10 +313,47 @@ internal static class ComponentUpdateService
             };
         }
         catch (OperationCanceledException) { throw; }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Forbidden)
+        {
+            // Fallback to GitHub web redirect when api.github.com rate limit is exceeded.
+            try
+            {
+                var fallbackChannel = local.Channel == ManagedEmulatorChannel.LlysixRb4
+                    ? EmulatorReleaseChannel.LlysixRb4
+                    : EmulatorReleaseChannel.Official;
+                var tag = await ResolveLatestReleaseTagViaRedirectAsync(fallbackChannel, token);
+                if (!string.IsNullOrWhiteSpace(tag))
+                {
+                    var placeholder = new EmulatorReleaseOption(
+                        fallbackChannel, tag, string.Empty, string.Empty, null, DateTimeOffset.MinValue, true);
+                    var updateAvailable = !string.IsNullOrWhiteSpace(local.InstalledTag) &&
+                                          !string.Equals(local.InstalledTag, tag, StringComparison.OrdinalIgnoreCase);
+                    return local with { LatestRelease = placeholder, UpdateAvailable = updateAvailable };
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch { }
+
+            return local with { Error = "GitHub API rate limit exceeded; try again shortly." };
+        }
         catch (Exception ex)
         {
             return local with { Error = ex.Message };
         }
+    }
+
+    private static async Task<string?> ResolveLatestReleaseTagViaRedirectAsync(EmulatorReleaseChannel channel, CancellationToken token)
+    {
+        var url = channel == EmulatorReleaseChannel.LlysixRb4 ? Rb4LatestReleasePage : OfficialLatestReleasePage;
+        using var handler = new HttpClientHandler { AllowAutoRedirect = false };
+        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("RB4ShadPS4Installer", "1.0"));
+        using var response = await client.GetAsync(url, token);
+        var location = response.Headers.Location?.ToString();
+        if (string.IsNullOrWhiteSpace(location)) return null;
+        var marker = "/releases/tag/";
+        var idx = location.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        return idx >= 0 ? Uri.UnescapeDataString(location[(idx + marker.Length)..].Trim('/')) : null;
     }
 
     private static async Task<Rb4dxUpdateStatus> CheckRb4dxRemoteAsync(Rb4dxUpdateStatus local, CancellationToken token)
@@ -296,27 +363,25 @@ internal static class ComponentUpdateService
 
         try
         {
-            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
-            client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("RB4ShadPS4Installer", "1.0"));
-            using var response = await client.GetAsync(Rb4dxCommitsApi, token);
-            response.EnsureSuccessStatusCode();
-            await using var stream = await response.Content.ReadAsStreamAsync(token);
-            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: token);
+            var latest = await FetchLatestRb4dxCommitAsync(token);
+            var shortSha = latest?.Sha;
+            var commitDate = latest?.Date;
 
-            var sha = doc.RootElement.GetProperty("sha").GetString();
-            var shortSha = string.IsNullOrWhiteSpace(sha) ? null : sha[..Math.Min(7, sha.Length)];
-            DateTimeOffset? commitDate = null;
-            if (doc.RootElement.TryGetProperty("commit", out var commit) &&
-                commit.TryGetProperty("committer", out var committer) &&
-                committer.TryGetProperty("date", out var dateEl) &&
-                DateTimeOffset.TryParse(dateEl.GetString(), out var parsedDate))
+            bool updateAvailable;
+            if (!string.IsNullOrWhiteSpace(local.InstalledCommit) &&
+                !string.Equals(local.InstalledCommit, "installed", StringComparison.OrdinalIgnoreCase))
             {
-                commitDate = parsedDate;
-            }
-
-            var updateAvailable = !string.IsNullOrWhiteSpace(local.InstalledCommit) &&
-                                  !string.IsNullOrWhiteSpace(shortSha) &&
+                updateAvailable = !string.IsNullOrWhiteSpace(shortSha) &&
                                   !string.Equals(local.InstalledCommit, shortSha, StringComparison.OrdinalIgnoreCase);
+            }
+            else if (local.InstalledDate is not null && commitDate is not null)
+            {
+                updateAvailable = commitDate.Value > local.InstalledDate.Value.AddHours(12);
+            }
+            else
+            {
+                updateAvailable = false;
+            }
 
             return local with
             {
@@ -330,6 +395,51 @@ internal static class ComponentUpdateService
         {
             return local with { Error = ex.Message };
         }
+    }
+
+    private static async Task<(string? Sha, DateTimeOffset? Date)?> FetchLatestRb4dxCommitAsync(CancellationToken token)
+    {
+        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("RB4ShadPS4Installer", "1.0"));
+        using var response = await client.GetAsync(Rb4dxCommitsAtom, token);
+        response.EnsureSuccessStatusCode();
+        await using var stream = await response.Content.ReadAsStreamAsync(token);
+        var doc = await XDocument.LoadAsync(stream, LoadOptions.None, token);
+        XNamespace atom = "http://www.w3.org/2005/Atom";
+
+        var entry = doc.Root?.Element(atom + "entry");
+        var idValue = entry?.Element(atom + "id")?.Value ?? string.Empty;
+        var shaIndex = idValue.LastIndexOf('/');
+        var sha = shaIndex >= 0 ? idValue[(shaIndex + 1)..] : string.Empty;
+        var shortSha = string.IsNullOrWhiteSpace(sha) ? null : sha[..Math.Min(7, sha.Length)];
+
+        DateTimeOffset? commitDate = null;
+        var updatedValue = entry?.Element(atom + "updated")?.Value;
+        if (!string.IsNullOrWhiteSpace(updatedValue) && DateTimeOffset.TryParse(updatedValue, out var parsedDate))
+            commitDate = parsedDate;
+
+        return (shortSha, commitDate);
+    }
+
+    private static DateTimeOffset? GetFallbackInstalledRb4dxDate(string userDirectory, InstalledGame game)
+    {
+        try
+        {
+            var gameDir = Path.Combine(game.GameLibrary, game.TitleId);
+            var plugin = Path.Combine(gameDir, "sce_module", "RB4DX-Plugin.prx");
+            if (!File.Exists(plugin))
+                plugin = Path.Combine(gameDir, "sce_module", "zRB4DX-Plugin.prx");
+            if (File.Exists(plugin))
+                return File.GetLastWriteTimeUtc(plugin);
+
+            var goldHen = Path.Combine(userDirectory, "data", game.TitleId, "GoldHEN");
+            if (!Directory.Exists(goldHen))
+                goldHen = Path.Combine(userDirectory, "data", "GoldHEN");
+            if (Directory.Exists(goldHen))
+                return Directory.GetLastWriteTimeUtc(goldHen);
+        }
+        catch { }
+        return null;
     }
 
     private static void EnsureShadPs4NotRunning()
