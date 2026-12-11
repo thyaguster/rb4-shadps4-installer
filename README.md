@@ -154,7 +154,7 @@ GitHub Actions builds every push. Pushing a version tag such as `v0.8.6` automat
 
 ## Credits and license
 
-This installer builds on work by the shadPS4, LlysiX, mothership-q, MiloHax/RB4DX, AzaharPlus, LibForge, Onyx, and wider rhythm-game communities. See [Third-party notices](THIRD_PARTY_NOTICES.md) and the in-app Credits page for links and attribution.
+This installer builds on work by the shadPS4, LlysiX, mothership-q, AzaharPlus, LibForge, Onyx, and wider rhythm-game communities. See [Third-party notices](THIRD_PARTY_NOTICES.md) and the in-app Credits page for links and attribution.
 
 Released under the [MIT License](LICENSE). Third-party downloads retain their own licenses and ownership.
 

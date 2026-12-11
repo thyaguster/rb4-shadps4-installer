@@ -1116,18 +1116,6 @@
 
                             <Border Background="#0D1018" CornerRadius="10" Padding="15" Margin="0,0,0,10">
                                 <StackPanel>
-                                    <TextBlock Text="MiloHax — Rock Band 4 Deluxe" FontWeight="SemiBold" FontSize="15" />
-                                    <TextBlock Foreground="#9DA7B8" Margin="0,4,0,0" TextWrapping="Wrap">
-                                        Deluxe enhancements, plugin, documentation, and community support.
-                                        <Hyperlink NavigateUri="https://github.com/hmxmilohax/Rock-Band-4-Deluxe" RequestNavigate="OpenCreditLink">GitHub ↗</Hyperlink>
-                                        •
-                                        <Hyperlink NavigateUri="https://rb4dx.milohax.org/" RequestNavigate="OpenCreditLink">Website ↗</Hyperlink>
-                                    </TextBlock>
-                                </StackPanel>
-                            </Border>
-
-                            <Border Background="#0D1018" CornerRadius="10" Padding="15" Margin="0,0,0,10">
-                                <StackPanel>
                                     <TextBlock Text="AzaharPlus — shadPS4Plus PKG Extractor" FontWeight="SemiBold" FontSize="15" />
                                     <TextBlock Foreground="#9DA7B8" Margin="0,4,0,0" TextWrapping="Wrap">
                                         Standalone command-line PKG extraction used by the installer.
