@@ -33,14 +33,17 @@ VersionInfoDescription=Windows installer for {#MyAppName}
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
+Name: "desktopicon"; Description: "Create a desktop shortcut for RB4 shadPS4 Installer"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
+Name: "launcherdesktopicon"; Description: "Create a desktop shortcut for Rock Band 4 Launcher"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
 [Files]
 Source: "..\publish-v{#MyAppVersion}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+Name: "{group}\Rock Band 4 Launcher"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--launcher"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{autodesktop}\Rock Band 4 Launcher"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--launcher"; Tasks: launcherdesktopicon
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
