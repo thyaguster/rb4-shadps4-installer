@@ -25,6 +25,13 @@
   <img alt="License" src="https://img.shields.io/github/license/thyaguster/rb4-shadps4-installer?style=flat-square">
 </p>
 
+> [!NOTE]
+> **This has no affiliation with MiloHax or RB4DX.**
+>
+> This installer and the launcher are exactly so you don't have to go through a bunch of videos, convoluted and gatekept information on Discords and loose pages when it can all be made to work with a few clicks — and with automatic updates from official GitHubs.
+>
+> After all, some people just want to play the game instead of reading through emulators, how to configure them, where to put files, or how to optimize it.
+
 ![Installer setup screen](docs/screenshots/installer.png)
 
 > [!IMPORTANT]
