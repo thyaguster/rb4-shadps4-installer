@@ -15,13 +15,16 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += HandleDomainException;
         TaskScheduler.UnobservedTaskException += HandleUnobservedTaskException;
         base.OnStartup(e);
-        var window = new MainWindow();
         if (e.Args.Contains("--smoke-test", StringComparer.OrdinalIgnoreCase))
         {
+            var smokeWindow = new MainWindow();
+            var smokeLauncher = new LauncherWindow();
             try
             {
-                _ = new WindowInteropHelper(window).EnsureHandle();
-                window.Close();
+                _ = new WindowInteropHelper(smokeWindow).EnsureHandle();
+                _ = new WindowInteropHelper(smokeLauncher).EnsureHandle();
+                smokeLauncher.Close();
+                smokeWindow.Close();
                 Shutdown(0);
             }
             catch
@@ -31,6 +34,9 @@ public partial class App : Application
             return;
         }
 
+        Window window = e.Args.Contains("--launcher", StringComparer.OrdinalIgnoreCase)
+            ? new LauncherWindow()
+            : new MainWindow();
         MainWindow = window;
         window.Show();
     }

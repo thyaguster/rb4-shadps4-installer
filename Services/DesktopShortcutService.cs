@@ -36,6 +36,19 @@ internal static class DesktopShortcutService
             "Launch Rock Band 4 directly in shadPS4");
     }
 
+    public static string CreateFullscreenLauncherShortcut()
+    {
+        var processPath = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(processPath) || !File.Exists(processPath))
+            throw new FileNotFoundException("Could not locate the current application executable.");
+
+        return CreateShortcut(
+            "Rock Band 4 Launcher",
+            processPath,
+            "--launcher",
+            "Open the fullscreen Rock Band 4 game launcher");
+    }
+
     private static string CreateShortcut(string name, string target, string arguments, string description)
     {
         var desktop = DesktopDirectory;

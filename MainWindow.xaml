@@ -61,6 +61,8 @@
                                Foreground="{StaticResource MutedTextBrush}" Margin="0,7,18,0" TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="LauncherButton" Content="▶  Launcher" Style="{StaticResource PrimaryButton}"
+                            Padding="14,9" Margin="0,0,8,0" Click="OpenFullscreenLauncher" />
                     <Button x:Name="InstalledContentButton" Content="♫  Content" Style="{StaticResource SecondaryButton}"
                             Margin="0,0,8,0" Visibility="Collapsed" Click="ToggleInstalledContent" />
                     <Button x:Name="CreditsButton" Content="♥  Credits" Style="{StaticResource SecondaryButton}"
@@ -660,6 +662,28 @@
                             </Grid>
                             <CheckBox x:Name="AutoCheckForUpdatesCheck" Content="Automatically check GitHub Releases when the app starts"
                                       Margin="0,13,0,0" Click="AutoCheckForUpdatesChanged" />
+                            <CheckBox x:Name="AutoCheckComponentUpdatesCheck" Content="Automatically check shadPS4 fork and RB4 Deluxe updates on startup"
+                                      Margin="0,9,0,0" Click="AutoCheckForUpdatesChanged" />
+                            <Border Background="#10141B" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1"
+                                    CornerRadius="8" Padding="12" Margin="0,12,0,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Text="shadPS4 Fork &amp; RB4 Deluxe updates" FontWeight="SemiBold" FontSize="13" />
+                                        <TextBlock x:Name="ComponentUpdatesSummaryText"
+                                                   Text="Check GitHub for the latest LlysiX shadPS4 fork and RB4DX builds."
+                                                   Foreground="{StaticResource MutedTextBrush}" FontSize="11" Margin="0,3,0,0" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button x:Name="CheckComponentsButton" Content="Check" Style="{StaticResource SecondaryButton}"
+                                                Padding="10,7" Click="CheckComponentsClicked" />
+                                        <Button x:Name="RollbackRb4dxMainButton" Content="Roll back RB4DX" Style="{StaticResource SecondaryButton}"
+                                                Margin="6,0,0,0" Padding="10,7" IsEnabled="False" Click="RollbackRb4dxMainClicked" />
+                                        <Button x:Name="UpdateRb4dxMainButton" Content="Update RB4DX" Style="{StaticResource PrimaryButton}"
+                                                Margin="6,0,0,0" Padding="12,7" IsEnabled="False" Click="UpdateRb4dxMainClicked" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
                             <Border x:Name="AppUpdateAvailablePanel" Background="{StaticResource SuccessPanelBrush}"
                                     BorderBrush="{StaticResource SuccessBorderBrush}" BorderThickness="1"
                                     CornerRadius="8" Padding="14" Margin="0,14,0,0" Visibility="Collapsed">
@@ -715,6 +739,26 @@
                                 <Button x:Name="RestoreLatestBackupButton" Content="Restore selected" Style="{StaticResource PrimaryButton}"
                                         IsEnabled="False" Margin="8,0,0,0" Click="RestoreLatestBackup" />
                             </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border x:Name="SaveGamesPanel" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource PanelBorderBrush}"
+                            BorderThickness="1" CornerRadius="12" Padding="20" Margin="0,14,0,0" Visibility="Collapsed">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,12,0">
+                                    <TextBlock Text="Save games" FontWeight="SemiBold" FontSize="15" />
+                                    <TextBlock x:Name="SaveGamesSummaryText" Text="Checking Rock Band 4 save data in the selected user folder…"
+                                               Foreground="{StaticResource MutedTextBrush}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="Import folder" Style="{StaticResource SecondaryButton}"
+                                        VerticalAlignment="Center" Click="ImportSaveFolder" />
+                                <Button Grid.Column="2" Content="Import .zip" Style="{StaticResource SecondaryButton}"
+                                        Margin="8,0,0,0" VerticalAlignment="Center" Click="ImportSaveZip" />
+                                <Button x:Name="ExportSavesMainButton" Grid.Column="3" Content="Export .zip" Style="{StaticResource PrimaryButton}"
+                                        Margin="8,0,0,0" Padding="14,9" VerticalAlignment="Center" Click="ExportSaveZip" />
+                            </Grid>
                         </StackPanel>
                     </Border>
 

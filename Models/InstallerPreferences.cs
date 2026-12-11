@@ -11,7 +11,10 @@ public sealed record InstallerPreferences(
     bool MaintainGameShortcut = false,
     bool AutoCheckForUpdates = true,
     string? Rb4EmulatorReleaseTag = null,
-    string? OfficialEmulatorReleaseTag = null);
+    string? OfficialEmulatorReleaseTag = null,
+    double LauncherMenuScale = 1.0,
+    double LauncherIconScale = 1.0,
+    bool AutoCheckComponentUpdates = true);
 
 public sealed record InstalledGame(
     string TitleId,

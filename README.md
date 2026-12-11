@@ -41,6 +41,7 @@
 | **Firmware setup** | Validates and imports decrypted `.sprx` modules plus dumped `font` and `font2` folders from the user's own PS4 |
 | **Existing installs** | Detects region, game version, Deluxe, and installed add-ons |
 | **Setup health** | Runs a cancellable background check with live stage/content-scan progress for emulator/profile alignment, RB4 2.21, RB4DX, installed-content integrity, modules, fonts, disk space, and the latest launch log; exports redacted support bundles |
+| **Fullscreen launcher** | Console-style `--launcher` mode that boots RB4 silently via `shadPS4.exe`, with controller/keyboard auto-switching, in-launcher `config.json` settings, UI scaling, song/DLC browser, play time display, and save import/export |
 | **Safety** | SHA-256 checks, durable interrupted-install recovery, integrity-protected backups, emulator rollback, install logs, and retained crash diagnostics |
 | **Convenience** | Drag-and-drop, remembered paths, desktop shortcuts, resumable and cancellable managed downloads, and verified self-updates |
 
@@ -62,6 +63,19 @@ Already have RB4 installed? The app detects it and opens directly in content-man
 Custom-song imports are unlocked after RB4DX is detected. The installer keeps its mixed content queue locked on standard RB4 because it cannot reliably distinguish official DLC PKGs from custom-song PKGs before extraction. Use the **Content** button to browse installed items, queue new packages or folders, and move selected content to the Windows Recycle Bin.
 
 The Content page can disable individual items without deleting them and save the current enabled set as a named profile. Applying a profile switches folders transactionally and keeps disabled content on the same drive for quick reactivation.
+
+## Fullscreen Game Launcher
+
+Launch directly into the borderless fullscreen game menu from the **▶ Launcher** button in the installer header, via a pinned **Rock Band 4 Launcher** desktop shortcut, or by running:
+
+```powershell
+RB4ShadPS4Installer.exe --launcher
+```
+
+- **Silent Launch**: Pressing **PLAY** boots Rock Band 4 directly through `shadPS4.exe` without opening the Qt launcher UI, hides the launcher while the game runs, and restores it when you exit.
+- **Controller & Keyboard Support**: Supports keyboard, XInput (Xbox), and Sony DualShock 4 / DualSense controllers, automatically switching the footer button prompts based on your last input device.
+- **In-Launcher Settings**: Edit `config.json` directly (Display & Graphics, Audio & System, Input & MIDI Drums), apply the **RB4 Recommended** preset, and adjust independent **Menu Scale** and **Controller Prompt Icons Scale** sliders.
+- **Library, Saves & Health**: Browse/filter installed songs and DLC, inspect play time and last-played date, check pre-launch firmware/font readiness, and import/export RB4 save data (`.zip` or folder) with automatic pre-import backups.
 
 Queued content is compared with the installed library. Recognized duplicates are marked and skipped by default; PKGs that can only be identified after extraction receive the same protection during installation. Enable deliberate reinstall only when repairing or replacing existing content.
 

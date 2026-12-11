@@ -71,6 +71,7 @@ public partial class MainWindow : Window
         LauncherShortcutCheck.IsChecked = saved?.MaintainLauncherShortcut == true;
         GameShortcutCheck.IsChecked = saved?.MaintainGameShortcut == true;
         AutoCheckForUpdatesCheck.IsChecked = saved?.AutoCheckForUpdates != false;
+        AutoCheckComponentUpdatesCheck.IsChecked = saved?.AutoCheckComponentUpdates != false;
         _rb4EmulatorReleaseTag = saved?.Rb4EmulatorReleaseTag;
         _officialEmulatorReleaseTag = saved?.OfficialEmulatorReleaseTag;
         InitializeEmulatorReleaseSelectors();
@@ -98,6 +99,8 @@ public partial class MainWindow : Window
         await EnsureManagedRb4ProfileAsync();
         if (!_isFirstRun && AutoCheckForUpdatesCheck.IsChecked == true)
             await CheckForAppUpdatesAsync(showCurrentStatus: false, promptForUpdate: true);
+        if (!_isFirstRun && AutoCheckComponentUpdatesCheck.IsChecked == true)
+            await CheckComponentsPassiveAsync();
     }
 
     private void RefreshInstallationRecovery()
@@ -501,6 +504,7 @@ public partial class MainWindow : Window
         ShortcutPanel.Visibility = settingsView ? Visibility.Visible : Visibility.Collapsed;
         AppUpdatePanel.Visibility = settingsView ? Visibility.Visible : Visibility.Collapsed;
         BackupPanel.Visibility = settingsView ? Visibility.Visible : Visibility.Collapsed;
+        SaveGamesPanel.Visibility = settingsView ? Visibility.Visible : Visibility.Collapsed;
         SettingsBanner.Visibility = settingsView ? Visibility.Visible : Visibility.Collapsed;
         CreditsPanel.Visibility = creditsView ? Visibility.Visible : Visibility.Collapsed;
         InstalledContentPanel.Visibility = installedContentView ? Visibility.Visible : Visibility.Collapsed;
@@ -516,7 +520,11 @@ public partial class MainWindow : Window
         InstalledContentButton.Style = (Style)FindResource(installedContentView ? "PrimaryButton" : "SecondaryButton");
         HealthButton.Content = healthView ? "←  BACK TO INSTALLER" : "✓  SETUP HEALTH";
         HealthButton.Style = (Style)FindResource(healthView ? "PrimaryButton" : "SecondaryButton");
-        if (settingsView) RefreshLatestBackup();
+        if (settingsView)
+        {
+            RefreshLatestBackup();
+            RefreshSaveGamesSummary();
+        }
         if (installedContentView)
         {
             var importsUnlocked = _detectedGame?.DeluxeInstalled == true;
@@ -2338,6 +2346,7 @@ public partial class MainWindow : Window
         try
         {
             NormalizePathFields();
+            var previous = PreferencesService.Load();
             PreferencesService.Save(new InstallerPreferences(
                 EmptyToNull(ShadPs4InstallText.Text),
                 EmptyToNull(UserDirectoryText.Text),
@@ -2349,7 +2358,10 @@ public partial class MainWindow : Window
                 GameShortcutCheck.IsChecked == true,
                 AutoCheckForUpdatesCheck.IsChecked == true,
                 _rb4EmulatorReleaseTag,
-                _officialEmulatorReleaseTag));
+                _officialEmulatorReleaseTag,
+                previous?.LauncherMenuScale ?? 1.0,
+                previous?.LauncherIconScale ?? 1.0,
+                AutoCheckComponentUpdatesCheck.IsChecked == true));
             if (ManagedEmulatorProfile.IsLlysixRb4(ShadPs4InstallText.Text))
                 ShadPs4ManagedConfig.SetPaths(
                     UserDirectoryText.Text,
@@ -2469,6 +2481,231 @@ public partial class MainWindow : Window
     }
 
     private static string FormatBytes(long bytes) => $"{bytes / 1024d / 1024d / 1024d:0.0} GB";
+
+    private void RefreshSaveGamesSummary()
+    {
+        var userDir = UserDirectoryText.Text.Trim();
+        if (string.IsNullOrWhiteSpace(userDir) || !Directory.Exists(userDir))
+        {
+            SaveGamesSummaryText.Text = "Select an existing shadPS4 user folder to inspect or back up Rock Band 4 saves.";
+            ExportSavesMainButton.IsEnabled = false;
+            return;
+        }
+
+        var summary = SaveDataService.InspectSaves(userDir);
+        if (summary.TitleFolderCount == 0)
+        {
+            SaveGamesSummaryText.Text = "No Rock Band 4 saves found in this user folder yet. Import from another shadPS4 folder or .zip.";
+            ExportSavesMainButton.IsEnabled = false;
+        }
+        else
+        {
+            SaveGamesSummaryText.Text = $"{summary.FileCount:N0} save file(s) found for {string.Join(", ", summary.TitleIds)}.";
+            ExportSavesMainButton.IsEnabled = true;
+        }
+    }
+
+    private async void ImportSaveFolder(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog
+        {
+            Title = "Select a shadPS4 user, savedata, or Title ID folder"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        await RunMainSaveImportAsync(dialog.FolderName);
+    }
+
+    private async void ImportSaveZip(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Select an exported Rock Band 4 saves .zip",
+            Filter = "Zip archives (*.zip)|*.zip|All files (*.*)|*.*"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        await RunMainSaveImportAsync(dialog.FileName);
+    }
+
+    private async Task RunMainSaveImportAsync(string sourcePath)
+    {
+        var userDir = UserDirectoryText.Text.Trim();
+        if (string.IsNullOrWhiteSpace(userDir))
+            userDir = ShadPs4Locator.DefaultUserDirectory;
+
+        try
+        {
+            var (files, titles) = await SaveDataService.ImportSavesAsync(sourcePath, userDir);
+            RefreshSaveGamesSummary();
+            ShowStatus($"Imported {files:N0} save file(s) for {string.Join(", ", titles)}. Any previous saves were backed up.", error: false);
+        }
+        catch (Exception ex)
+        {
+            ShowStatus("Save import failed: " + ex.Message, true);
+        }
+    }
+
+    private async void ExportSaveZip(object sender, RoutedEventArgs e)
+    {
+        var userDir = UserDirectoryText.Text.Trim();
+        if (string.IsNullOrWhiteSpace(userDir) || !Directory.Exists(userDir))
+        {
+            ShowStatus("Select a valid shadPS4 user folder first.", true);
+            return;
+        }
+
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Export Rock Band 4 saves",
+            Filter = "Zip archive (*.zip)|*.zip",
+            FileName = $"rb4-saves-{DateTime.Now:yyyy-MM-dd}.zip"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        try
+        {
+            var count = await SaveDataService.ExportSavesAsync(userDir, dialog.FileName);
+            ShowStatus($"Exported {count:N0} save file(s) to {Path.GetFileName(dialog.FileName)}.", error: false);
+        }
+        catch (Exception ex)
+        {
+            ShowStatus("Save export failed: " + ex.Message, true);
+        }
+    }
+
+    private ComponentUpdateReport? _componentReport;
+
+    private async Task CheckComponentsPassiveAsync()
+    {
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var report = await ComponentUpdateService.CheckAllAsync(
+                ShadPs4InstallText.Text.Trim(),
+                UserDirectoryText.Text.Trim(),
+                _detectedGame,
+                checkApp: false,
+                checkComponents: true,
+                cts.Token);
+            ApplyMainComponentReport(report);
+
+            var updates = new List<string>();
+            if (report.Emulator.UpdateAvailable) updates.Add($"shadPS4 ({report.Emulator.LatestRelease?.Tag})");
+            if (report.Rb4dx.UpdateAvailable) updates.Add($"RB4DX ({report.Rb4dx.LatestCommit})");
+            if (updates.Count > 0)
+                ShowStatus($"Updates available: {string.Join(", ", updates)}. Open Settings to update.", error: false);
+        }
+        catch { }
+    }
+
+    private async void CheckComponentsClicked(object sender, RoutedEventArgs e)
+    {
+        CheckComponentsButton.IsEnabled = false;
+        ComponentUpdatesSummaryText.Text = "Checking GitHub for shadPS4 fork and RB4 Deluxe updates...";
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var report = await ComponentUpdateService.CheckAllAsync(
+                ShadPs4InstallText.Text.Trim(),
+                UserDirectoryText.Text.Trim(),
+                _detectedGame,
+                checkApp: false,
+                checkComponents: true,
+                cts.Token);
+            ApplyMainComponentReport(report);
+        }
+        catch (Exception ex)
+        {
+            ComponentUpdatesSummaryText.Text = "Check failed: " + ex.Message;
+        }
+        finally
+        {
+            CheckComponentsButton.IsEnabled = true;
+        }
+    }
+
+    private void ApplyMainComponentReport(ComponentUpdateReport report)
+    {
+        _componentReport = report;
+        var emuText = report.Emulator.Channel == ManagedEmulatorChannel.None
+            ? "shadPS4: not configured"
+            : report.Emulator.UpdateAvailable
+                ? $"shadPS4: {report.Emulator.InstalledTag ?? "?"} → {report.Emulator.LatestRelease?.Tag} (update available)"
+                : $"shadPS4: {report.Emulator.InstalledTag ?? "untracked"} (latest: {report.Emulator.LatestRelease?.Tag ?? "?"})";
+
+        var dxText = _detectedGame is null
+            ? "RB4DX: no game detected"
+            : report.Rb4dx.UpdateAvailable
+                ? $"RB4DX: {report.Rb4dx.InstalledCommit ?? "?"} → {report.Rb4dx.LatestCommit} (update available)"
+                : $"RB4DX: {(report.Rb4dx.DeluxeInstalled ? report.Rb4dx.InstalledCommit ?? "installed" : "not installed")} (latest: {report.Rb4dx.LatestCommit ?? "?"})";
+
+        ComponentUpdatesSummaryText.Text = $"{emuText}  •  {dxText}";
+        UpdateRb4dxMainButton.IsEnabled = _detectedGame is not null;
+        RollbackRb4dxMainButton.IsEnabled = _detectedGame is not null && report.Rb4dx.RollbackAvailable;
+    }
+
+    private async void UpdateRb4dxMainClicked(object sender, RoutedEventArgs e)
+    {
+        if (_detectedGame is null) return;
+        var userDir = UserDirectoryText.Text.Trim();
+        var gameDir = Path.Combine(_detectedGame.GameLibrary, _detectedGame.TitleId);
+        var isLlysix = ManagedEmulatorProfile.IsLlysixRb4(ShadPs4InstallText.Text.Trim());
+
+        UpdateRb4dxMainButton.IsEnabled = false;
+        RollbackRb4dxMainButton.IsEnabled = false;
+        try
+        {
+            var progress = new Progress<InstallProgress>(p => ShowStatus($"{p.Message} ({p.Percent:0}%)", error: false));
+            await ComponentUpdateService.UpdateRb4dxAsync(
+                userDir,
+                gameDir,
+                _detectedGame.TitleId,
+                isLlysix,
+                _componentReport?.Rb4dx.LatestCommit,
+                _componentReport?.Rb4dx.LatestDate,
+                progress,
+                CancellationToken.None);
+            TryDetectInstalledGame(showNotFound: false);
+            await CheckComponentsPassiveAsync();
+            ShowStatus("RB4 Deluxe updated (previous files saved for rollback).", error: false);
+        }
+        catch (Exception ex)
+        {
+            ShowStatus("RB4DX update failed: " + ex.Message, true);
+        }
+        finally
+        {
+            UpdateRb4dxMainButton.IsEnabled = _detectedGame is not null;
+            RollbackRb4dxMainButton.IsEnabled = _detectedGame is not null && _componentReport?.Rb4dx.RollbackAvailable == true;
+        }
+    }
+
+    private async void RollbackRb4dxMainClicked(object sender, RoutedEventArgs e)
+    {
+        if (_detectedGame is null) return;
+        var userDir = UserDirectoryText.Text.Trim();
+        var gameDir = Path.Combine(_detectedGame.GameLibrary, _detectedGame.TitleId);
+        var isLlysix = ManagedEmulatorProfile.IsLlysixRb4(ShadPs4InstallText.Text.Trim());
+
+        try
+        {
+            var restored = await Task.Run(() => ComponentUpdateService.RollbackRb4dx(userDir, gameDir, _detectedGame.TitleId, isLlysix));
+            TryDetectInstalledGame(showNotFound: false);
+            await CheckComponentsPassiveAsync();
+            ShowStatus(restored is null ? "Rolled back RB4 Deluxe to previous snapshot." : $"Rolled back RB4 Deluxe to {restored}.", error: false);
+        }
+        catch (Exception ex)
+        {
+            ShowStatus("RB4DX rollback failed: " + ex.Message, true);
+        }
+    }
+
+    private void OpenFullscreenLauncher(object sender, RoutedEventArgs e)
+    {
+        SavePreferences();
+        var launcher = new LauncherWindow(this);
+        Hide();
+        launcher.Show();
+    }
 
     protected override void OnClosed(EventArgs e)
     {

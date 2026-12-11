@@ -25,6 +25,7 @@
   <ItemGroup>
     <None Remove="Assets\app-icon.png" />
     <Resource Include="Assets\app-icon.png" />
+    <Resource Include="Assets\controls\*.png" />
     <Compile Remove="TestResults\**\*.cs" />
   </ItemGroup>
 </Project>
