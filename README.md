@@ -37,10 +37,13 @@
 
 ## Features
 
-- **Installer & Updater**: Sets up base RB4 (`CUSA02084` USA / `CUSA02901` EU), `v2.21` update, **RB4 Deluxe**, **LlysiX RB4 shadPS4** (or official shadPS4), DLC/custom songs, PS4 `sys_modules` & fonts, with SHA-256 verification, backups, and rollback.
+> [!WARNING]
+> **v0.8.39 Alpha — testing phase.** Automated checks pass, but complete installation, update, and recovery workflows still need broader real-world testing. Keep backups when testing this prerelease. Alpha downloads are available on the [Releases page](https://github.com/thyaguster/rb4-shadps4-installer/releases); the stable auto-update channel does not install prereleases.
+
+- **Installer & Updater**: Sets up base RB4 (`CUSA02084` USA / `CUSA02901` EU), `v2.21` update, **RB4 Deluxe**, **LlysiX RB4 shadPS4** (or official shadPS4), DLC/custom songs, PS4 `sys_modules` & fonts, with backups and rollback. App updates, the RB4 emulator build, and the extractor enforce SHA-256 verification; official emulator downloads verify published digests when available. RB4DX nightly downloads do not currently have an independently verified digest.
 - **Fullscreen Game Launcher**: Boot straight into a controller-friendly game menu (`RB4ShadPS4Installer.exe --launcher` or **▶ GAME LAUNCHER**) that launches RB4 silently through shadPS4.
 - **In-App Settings & Profiles**: Edit `config.json` (Display, Audio, Input/MIDI Drums, UI Scaling), toggle/profile DLC & custom songs, check play time, and import/export save data (`.zip` or folder).
-- **Auto-Updates & Rollback**: Checks GitHub for app, shadPS4 fork, and RB4DX updates with one-click update and rollback.
+- **Auto-Updates & Rollback**: Checks GitHub for app, shadPS4 fork, and RB4DX updates with one-click update and rollback. Emulator maintenance respects pinned versions. RB4DX revisions come from the installed artifact; builds without identifiable revision metadata are reported as unknown.
 
 ## Quick start
 

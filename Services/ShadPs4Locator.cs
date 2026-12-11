@@ -76,6 +76,9 @@ internal static class ShadPs4Locator
     public static string FindFontsDirectory(string userDirectory)
         => FindConfiguredDirectory(userDirectory, "font_dir", "fonts");
 
+    public static string FindHomeDirectory(string userDirectory)
+        => FindConfiguredDirectory(userDirectory, "home_dir", "home");
+
     private static string FindConfiguredDirectory(string userDirectory, string key, string fallbackName)
     {
         var fallback = Path.Combine(userDirectory, fallbackName);

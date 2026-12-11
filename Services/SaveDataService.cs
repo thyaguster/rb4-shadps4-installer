@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Text.Json;
 
 namespace RB4ShadPS4Installer.Services;
 
@@ -57,7 +58,7 @@ internal static class SaveDataService
                     foreach (var file in Directory.EnumerateFiles(folderPath, "*", SearchOption.AllDirectories))
                     {
                         token.ThrowIfCancellationRequested();
-                        var relative = Path.GetRelativePath(userDirectory, file).Replace('\\', '/');
+                        var relative = "home/" + Path.GetRelativePath(ShadPs4Locator.FindHomeDirectory(userDirectory), file).Replace('\\', '/');
                         archive.CreateEntryFromFile(file, relative, CompressionLevel.Optimal);
                         exportedFiles++;
                     }
@@ -97,9 +98,11 @@ internal static class SaveDataService
             var discovered = DiscoverImportableSaveFolders(effectiveSourceRoot).ToList();
             if (discovered.Count == 0)
                 throw new InvalidOperationException("No Rock Band 4 save data (CUSA02084 / CUSA02901) was found in the selected source.");
+            if (discovered.GroupBy(item => item.TitleId, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1))
+                throw new InvalidDataException("The source contains saves for multiple players. Select one player's title folder to import.");
 
             var targetUserId = ResolveTargetUserId(targetUserDirectory);
-            var targetSaveRoot = Path.Combine(targetUserDirectory, "home", targetUserId, "savedata");
+            var targetSaveRoot = Path.Combine(ShadPs4Locator.FindHomeDirectory(targetUserDirectory), targetUserId, "savedata");
 
             // Back up existing RB4 saves before overwriting.
             BackupExistingSaves(targetUserDirectory);
@@ -132,7 +135,7 @@ internal static class SaveDataService
 
     private static IEnumerable<(string TitleId, string Path)> FindTitleSaveFolders(string userDirectory)
     {
-        var homeDir = Path.Combine(userDirectory, "home");
+        var homeDir = ShadPs4Locator.FindHomeDirectory(userDirectory);
         if (!Directory.Exists(homeDir)) yield break;
 
         IEnumerable<string> userDirs;
@@ -199,16 +202,31 @@ internal static class SaveDataService
 
     private static string ResolveTargetUserId(string userDirectory)
     {
-        var homeDir = Path.Combine(userDirectory, "home");
+        var usersPath = Path.Combine(userDirectory, "users.json");
+        if (File.Exists(usersPath))
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(usersPath));
+            if (document.RootElement.TryGetProperty("Users", out var users) &&
+                users.TryGetProperty("user", out var entries))
+            {
+                var active = entries.EnumerateArray().Where(entry =>
+                    entry.TryGetProperty("player_index", out var player) && player.GetInt32() == 1).ToArray();
+                if (active.Length == 1 && active[0].TryGetProperty("user_id", out var id) && id.GetInt32() >= 0)
+                    return id.GetInt32().ToString(System.Globalization.CultureInfo.InvariantCulture);
+                throw new InvalidDataException("Select a default player in shadPS4 before importing saves.");
+            }
+        }
+        var homeDir = ShadPs4Locator.FindHomeDirectory(userDirectory);
         if (Directory.Exists(homeDir))
         {
             var existing = Directory.EnumerateDirectories(homeDir)
                 .Select(Path.GetFileName)
-                .FirstOrDefault(name => !string.IsNullOrWhiteSpace(name));
-            if (!string.IsNullOrWhiteSpace(existing))
-                return existing;
+                .Where(name => int.TryParse(name, out var id) && id >= 0).ToArray();
+            if (existing.Length == 1) return existing[0]!;
+            if (existing.Length > 1)
+                throw new InvalidDataException("Multiple save profiles were found. Select a default player in shadPS4 before importing saves.");
         }
-        return "10000000";
+        return "1000";
     }
 
     private static void BackupExistingSaves(string userDirectory)
@@ -219,11 +237,11 @@ internal static class SaveDataService
         var backupRoot = Path.Combine(
             userDirectory,
             "rb4-save-backups",
-            DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss"));
+            DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss-fff") + "-" + Guid.NewGuid().ToString("N"));
 
         foreach (var (_, folderPath) in existing)
         {
-            var relative = Path.GetRelativePath(userDirectory, folderPath);
+            var relative = Path.Combine("home", Path.GetRelativePath(ShadPs4Locator.FindHomeDirectory(userDirectory), folderPath));
             var target = Path.Combine(backupRoot, relative);
             var count = 0;
             CopyDirectory(folderPath, target, ref count, CancellationToken.None);

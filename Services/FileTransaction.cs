@@ -90,9 +90,9 @@ internal sealed class FileTransaction : IDisposable
             }
         }
 
+        if (failures.Count > 0) throw new AggregateException("Some installation changes could not be rolled back.", failures);
         TryDeleteRoot();
         _finished = true;
-        if (failures.Count > 0) throw new AggregateException("Some installation changes could not be rolled back.", failures);
     }
 
     public void Dispose()

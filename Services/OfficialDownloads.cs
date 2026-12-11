@@ -334,4 +334,7 @@ internal sealed record EmulatorReleaseOption(
                              (Digest?.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) == true ? "  •  SHA-256" : "  •  No published digest");
 }
 
-internal sealed record EmulatorReleaseSelection(string Display, EmulatorReleaseOption? Option);
+internal sealed record EmulatorReleaseSelection(string Display, EmulatorReleaseOption? Option, string? PinnedTag = null)
+{
+    public string? SelectedTag => Option?.Tag ?? PinnedTag;
+}

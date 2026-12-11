@@ -62,10 +62,20 @@ jobs:
         run: |
           $version = "${{ github.ref_name }}".TrimStart('v')
           $release = Join-Path $PWD "release-v$version"
+          $info = ([xml](Get-Content RB4ShadPS4Installer.csproj)).Project.PropertyGroup.InformationalVersion
+          $flags = @()
+          $title = "RB4 shadPS4 Installer v$version"
+          if ($info -match '-alpha') {
+            $flags += @('--prerelease', '--latest=false')
+            $title += ' Alpha — testing phase'
+          }
+          $notes = "docs/release-notes/v$version.md"
+          if (Test-Path -LiteralPath $notes) { $flags += @('--notes-file', $notes) }
+          else { $flags += '--generate-notes' }
           gh release create "${{ github.ref_name }}" `
             (Join-Path $release "RB4ShadPS4Installer-Portable-v$version.zip") `
             (Join-Path $release "RB4ShadPS4Installer-Setup-v$version.exe") `
             (Join-Path $release "SHA256SUMS.txt") `
-            --title "RB4 shadPS4 Installer v$version" `
-            --generate-notes `
-            --verify-tag
+            --title $title `
+            --verify-tag @flags
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub release publishing failed.' }

@@ -39,11 +39,13 @@ public partial class MainWindow : Window
     private PendingInstallationRecovery? _pendingRecovery;
     private string? _rb4EmulatorReleaseTag;
     private string? _officialEmulatorReleaseTag;
+    private bool _initializing = true;
+    private bool _updatingReleaseChoices;
 
     public MainWindow()
     {
         InitializeComponent();
-        AppVersionText.Text = $"VERSION {GetType().Assembly.GetName().Version?.ToString(3)}";
+        AppVersionText.Text = $"VERSION {GetType().Assembly.GetName().Version?.ToString(3)}{(AppUpdateService.IsAlpha ? " • ALPHA" : "")}";
         var saved = PreferencesService.Load();
         _isFirstRun = saved is null;
         ShadPs4InstallText.Text = PathUtility.Normalize(saved?.ShadPs4Directory ?? OfficialDownloads.DefaultShadPs4Directory);
@@ -92,6 +94,7 @@ public partial class MainWindow : Window
             UpdateSettingsVisibility();
         }
         RefreshInstallationRecovery();
+        _initializing = false;
     }
 
     private async void WindowLoaded(object sender, RoutedEventArgs e)
@@ -1734,9 +1737,9 @@ public partial class MainWindow : Window
     private void InitializeEmulatorReleaseSelectors()
     {
         var automaticRb4 = new EmulatorReleaseSelection(_rb4EmulatorReleaseTag is null
-            ? "Latest automatically (recommended)" : $"Pinned {_rb4EmulatorReleaseTag} • Load releases to install", null);
+            ? "Latest automatically (recommended)" : $"Pinned {_rb4EmulatorReleaseTag} • Load releases to install", null, _rb4EmulatorReleaseTag);
         var automaticOfficial = new EmulatorReleaseSelection(_officialEmulatorReleaseTag is null
-            ? "Latest automatically" : $"Pinned {_officialEmulatorReleaseTag} • Load releases to install", null);
+            ? "Latest automatically" : $"Pinned {_officialEmulatorReleaseTag} • Load releases to install", null, _officialEmulatorReleaseTag);
         Rb4EmulatorReleaseCombo.ItemsSource = new[] { automaticRb4 };
         OfficialEmulatorReleaseCombo.ItemsSource = new[] { automaticOfficial };
         Rb4EmulatorReleaseCombo.SelectedIndex = 0;
@@ -1755,8 +1758,14 @@ public partial class MainWindow : Window
             var rb4Task = OfficialDownloads.GetReleaseOptionsAsync(EmulatorReleaseChannel.LlysixRb4, cancellation.Token);
             var officialTask = OfficialDownloads.GetReleaseOptionsAsync(EmulatorReleaseChannel.Official, cancellation.Token);
             await Task.WhenAll(rb4Task, officialTask);
-            SetReleaseChoices(Rb4EmulatorReleaseCombo, rb4Task.Result, _rb4EmulatorReleaseTag, "Latest automatically (recommended)");
-            SetReleaseChoices(OfficialEmulatorReleaseCombo, officialTask.Result, _officialEmulatorReleaseTag, "Latest automatically");
+            _updatingReleaseChoices = true;
+            try
+            {
+                SetReleaseChoices(Rb4EmulatorReleaseCombo, rb4Task.Result, _rb4EmulatorReleaseTag, "Latest automatically (recommended)");
+                SetReleaseChoices(OfficialEmulatorReleaseCombo, officialTask.Result, _officialEmulatorReleaseTag, "Latest automatically");
+            }
+            finally { _updatingReleaseChoices = false; }
+            UpdateEmulatorDownloadButtons();
             ShowStatus($"Loaded {rb4Task.Result.Count:N0} LlysiX and {officialTask.Result.Count:N0} official emulator release(s). Select Latest automatically or pin an exact tag.", false, success: true);
         }
         catch (OperationCanceledException)
@@ -1777,16 +1786,18 @@ public partial class MainWindow : Window
     private static void SetReleaseChoices(ComboBox combo, IReadOnlyList<EmulatorReleaseOption> releases, string? selectedTag, string automaticLabel)
     {
         var choices = new[] { new EmulatorReleaseSelection(automaticLabel, null) }
-            .Concat(releases.Select(release => new EmulatorReleaseSelection(release.Display, release))).ToArray();
+            .Concat(releases.Select(release => new EmulatorReleaseSelection(release.Display, release))).ToList();
+        if (selectedTag is not null && !choices.Any(choice => choice.SelectedTag?.Equals(selectedTag, StringComparison.OrdinalIgnoreCase) == true))
+            choices.Add(new EmulatorReleaseSelection($"Pinned {selectedTag} • unavailable in release list", null, selectedTag));
         combo.ItemsSource = choices;
-        combo.SelectedItem = choices.FirstOrDefault(choice => choice.Option?.Tag.Equals(selectedTag, StringComparison.OrdinalIgnoreCase) == true) ?? choices[0];
+        combo.SelectedItem = choices.FirstOrDefault(choice => choice.SelectedTag?.Equals(selectedTag, StringComparison.OrdinalIgnoreCase) == true) ?? choices[0];
     }
 
     private void EmulatorReleaseSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!IsInitialized) return;
-        _rb4EmulatorReleaseTag = (Rb4EmulatorReleaseCombo.SelectedItem as EmulatorReleaseSelection)?.Option?.Tag;
-        _officialEmulatorReleaseTag = (OfficialEmulatorReleaseCombo.SelectedItem as EmulatorReleaseSelection)?.Option?.Tag;
+        if (_initializing || _updatingReleaseChoices || !IsInitialized) return;
+        _rb4EmulatorReleaseTag = (Rb4EmulatorReleaseCombo.SelectedItem as EmulatorReleaseSelection)?.SelectedTag;
+        _officialEmulatorReleaseTag = (OfficialEmulatorReleaseCombo.SelectedItem as EmulatorReleaseSelection)?.SelectedTag;
         UpdateEmulatorDownloadButtons();
         SavePreferences();
     }
@@ -2344,6 +2355,7 @@ public partial class MainWindow : Window
 
     private void SavePreferences()
     {
+        if (_initializing) return;
         try
         {
             NormalizePathFields();
@@ -2664,7 +2676,7 @@ public partial class MainWindow : Window
         var emuChecked = report.Emulator.LatestRelease is not null;
         var emuCanUpdate = emuChecked && (report.Emulator.UpdateAvailable || string.IsNullOrWhiteSpace(report.Emulator.InstalledTag));
         var dxChecked = !string.IsNullOrWhiteSpace(report.Rb4dx.LatestCommit);
-        var dxCanUpdate = _detectedGame is not null && dxChecked && (report.Rb4dx.UpdateAvailable || !report.Rb4dx.DeluxeInstalled);
+        var dxCanUpdate = _detectedGame is not null && dxChecked && (report.Rb4dx.UpdateAvailable || !report.Rb4dx.DeluxeInstalled || report.Rb4dx.InstalledCommit is null);
 
         UpdateForkMaintenanceButton.IsEnabled = report.Emulator.Channel != ManagedEmulatorChannel.None && emuCanUpdate;
         UpdateRb4dxMaintenanceButton.IsEnabled = dxCanUpdate;
@@ -2725,7 +2737,6 @@ public partial class MainWindow : Window
             ShadPs4InstallText.Text = PathUtility.Normalize(result.Directory);
             if (ManagedEmulatorProfile.IsLlysixRb4(result.Directory))
             {
-                _rb4EmulatorReleaseTag = result.Version;
                 UserDirectoryText.Text = PathUtility.Normalize(ManagedEmulatorProfile.GetPortableUserDirectory(result.Directory));
                 SetAutoAddonDirectory();
             }

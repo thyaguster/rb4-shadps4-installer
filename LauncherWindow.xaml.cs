@@ -59,7 +59,7 @@ public partial class LauncherWindow : Window
         ];
 
         var version = Assembly.GetExecutingAssembly().GetName().Version;
-        LauncherVersionText.Text = version is null ? string.Empty : $"v{version.Major}.{version.Minor}.{version.Build}";
+        LauncherVersionText.Text = version is null ? string.Empty : $"v{version.Major}.{version.Minor}.{version.Build}{(AppUpdateService.IsAlpha ? " • ALPHA" : "")}";
 
         _gamepadTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(60), DispatcherPriority.Input, PollGamepad, Dispatcher);
         _gamepadTimer.Start();
@@ -176,7 +176,7 @@ public partial class LauncherWindow : Window
                 ? $"Installed: {dxInstalled}  →  Latest: {dxLatest} (update available)"
                 : $"Installed: {dxInstalled}  •  Latest: {dxLatest}";
             var dxChecked = !string.IsNullOrWhiteSpace(dx.LatestCommit);
-            UpdateRb4dxButton.IsEnabled = !_isUpdatingComponent && dxChecked && (dx.UpdateAvailable || !dx.DeluxeInstalled);
+            UpdateRb4dxButton.IsEnabled = !_isUpdatingComponent && dxChecked && (dx.UpdateAvailable || !dx.DeluxeInstalled || dx.InstalledCommit is null);
             RollbackRb4dxButton.IsEnabled = !_isUpdatingComponent && dx.RollbackAvailable;
         }
     }
@@ -1074,8 +1074,7 @@ public partial class LauncherWindow : Window
             var existing = PreferencesService.Load() ?? new InstallerPreferences(null, null, null, null, null, null);
             PreferencesService.Save(existing with
             {
-                ShadPs4Directory = result.Directory,
-                Rb4EmulatorReleaseTag = ManagedEmulatorProfile.IsLlysixRb4(result.Directory) ? result.Version : existing.Rb4EmulatorReleaseTag
+                ShadPs4Directory = result.Directory
             });
 
             RefreshEnvironment();

@@ -3,6 +3,8 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using RB4ShadPS4Installer.Models;
 
@@ -119,6 +121,9 @@ internal static class ComponentUpdateService
         var installed = game?.DeluxeInstalled == true;
         var marker = ReadRb4dxMarker(userDirectory);
         var previousMarker = game is null ? null : ReadRb4dxPreviousMarker(userDirectory, game.TitleId);
+        var installedCommit = game is null ? null :
+            ReadArtifactCommit(Path.Combine(userDirectory, "data", "GoldHEN")) ??
+            ReadArtifactCommit(Path.Combine(userDirectory, "data", game.TitleId, "GoldHEN"));
 
         var installedDate = marker?.CommitDateUtc;
         if (installed && installedDate is null && game is not null)
@@ -128,34 +133,43 @@ internal static class ComponentUpdateService
 
         return new(
             installed,
-            marker?.CommitSha,
+            installedCommit,
             installedDate,
             null,
             null,
             false,
-            previousMarker is not null,
+            game is not null && Directory.Exists(Path.Combine(userDirectory, Rb4dxPreviousDir, game.TitleId, "GoldHEN")) &&
+                File.Exists(Path.Combine(userDirectory, Rb4dxPreviousDir, game.TitleId, "RB4DX-Plugin.prx")),
             previousMarker?.CommitSha,
             null);
     }
 
-    public static async Task RecordInstalledRb4dxFromInstallerAsync(string userDirectory, CancellationToken token)
+    public static Task RecordInstalledRb4dxFromInstallerAsync(string userDirectory, CancellationToken token, string? goldHenDirectory = null)
     {
-        try
-        {
-            var latest = await FetchLatestRb4dxCommitAsync(token);
-            WriteRb4dxMarker(userDirectory, new Rb4dxMarker(
-                latest?.Sha ?? "installed",
-                latest?.Date ?? DateTimeOffset.UtcNow,
-                DateTimeOffset.UtcNow));
-        }
-        catch
-        {
-            WriteRb4dxMarker(userDirectory, new Rb4dxMarker(
-                "installed",
-                DateTimeOffset.UtcNow,
-                DateTimeOffset.UtcNow));
-        }
+        token.ThrowIfCancellationRequested();
+        WriteRb4dxMarker(userDirectory, ReadArtifactMarker(goldHenDirectory));
+        return Task.CompletedTask;
     }
+
+    private static Rb4dxMarker ReadArtifactMarker(string? goldHenDirectory) =>
+        new(ReadArtifactCommit(goldHenDirectory) ?? "installed", null, DateTimeOffset.UtcNow);
+
+    internal static string? ReadArtifactCommit(string? goldHenDirectory)
+    {
+        if (goldHenDirectory is null) return null;
+        var path = Path.Combine(goldHenDirectory, "RB4DX", "ps4", "dx", "dx_version.dta_dta_ps4");
+        if (!File.Exists(path) || new FileInfo(path).Length > 65536) return null;
+        var text = Encoding.UTF8.GetString(File.ReadAllBytes(path));
+        var match = Regex.Match(text, @"RB4DX Nightly ([a-fA-F0-9]{7,40})(?![a-zA-Z0-9-])");
+        return match.Success ? match.Groups[1].Value.ToLowerInvariant() : null;
+    }
+
+    internal static string? PinnedRelease(InstallerPreferences? preferences, ManagedEmulatorChannel channel) =>
+        channel == ManagedEmulatorChannel.LlysixRb4 ? preferences?.Rb4EmulatorReleaseTag : preferences?.OfficialEmulatorReleaseTag;
+
+    internal static EmulatorReleaseOption ResolvePinnedRelease(IReadOnlyList<EmulatorReleaseOption> releases, string tag) =>
+        releases.FirstOrDefault(release => release.Tag.Equals(tag, StringComparison.OrdinalIgnoreCase))
+        ?? throw new InvalidOperationException($"Pinned emulator release {tag} is unavailable. Change the release selection in Settings to continue.");
 
     public static async Task<Rb4ShadPs4DownloadResult> UpdateEmulatorAsync(
         string? currentShadPs4Directory,
@@ -169,6 +183,10 @@ internal static class ComponentUpdateService
         var isRb4 = effectiveRelease?.Channel == EmulatorReleaseChannel.LlysixRb4 ||
                     string.IsNullOrWhiteSpace(currentShadPs4Directory) ||
                     ManagedEmulatorProfile.IsLlysixRb4(currentShadPs4Directory);
+        var pin = PinnedRelease(PreferencesService.Load(), isRb4 ? ManagedEmulatorChannel.LlysixRb4 : ManagedEmulatorChannel.Official);
+        if (pin is not null)
+            effectiveRelease = ResolvePinnedRelease(await OfficialDownloads.GetReleaseOptionsAsync(
+                isRb4 ? EmulatorReleaseChannel.LlysixRb4 : EmulatorReleaseChannel.Official, token), pin);
 
         if (isRb4)
         {
@@ -212,6 +230,12 @@ internal static class ComponentUpdateService
             throw new DirectoryNotFoundException($"Game directory not found: {gameDirectory}");
 
         var extractDir = await OfficialDownloads.DownloadDeluxeAsync(progress, token);
+        await InstallRb4dxFromDirectoryAsync(userDirectory, gameDirectory, titleId, isLlysixRb4, extractDir, progress, token);
+    }
+
+    internal static async Task InstallRb4dxFromDirectoryAsync(string userDirectory, string gameDirectory,
+        string titleId, bool isLlysixRb4, string extractDir, IProgress<InstallProgress> progress, CancellationToken token)
+    {
 
         var goldHenSource = Directory.EnumerateDirectories(extractDir, "GoldHEN", SearchOption.AllDirectories).FirstOrDefault()
             ?? throw new InvalidDataException("The downloaded RB4 Deluxe archive does not contain a GoldHEN folder.");
@@ -222,26 +246,65 @@ internal static class ComponentUpdateService
         var goldHenDest = isLlysixRb4
             ? Path.Combine(userDirectory, "data", "GoldHEN")
             : Path.Combine(userDirectory, "data", titleId, "GoldHEN");
-        var pluginDest = Path.Combine(gameDirectory, "sce_module", "RB4DX-Plugin.prx");
 
         progress.Report(new InstallProgress(85, "Snapshotting previous RB4 Deluxe files for rollback"));
         await Task.Run(() => SnapshotRb4dx(userDirectory, titleId, goldHenDest, gameDirectory), token);
 
         progress.Report(new InstallProgress(92, "Installing updated RB4 Deluxe"));
-        await Task.Run(() =>
-        {
-            if (Directory.Exists(goldHenDest)) Directory.Delete(goldHenDest, recursive: true);
-            CopyDirectory(goldHenSource, goldHenDest, token);
-            Directory.CreateDirectory(Path.GetDirectoryName(pluginDest)!);
-            File.Copy(pluginSource, pluginDest, overwrite: true);
-        }, token);
-
-        var marker = new Rb4dxMarker(
-            latestCommit ?? "nightly",
-            latestDate,
-            DateTimeOffset.UtcNow);
-        WriteRb4dxMarker(userDirectory, marker);
+        await Task.Run(() => ApplyRb4dxFiles(userDirectory, gameDirectory, titleId, isLlysixRb4,
+            goldHenSource, pluginSource, ReadArtifactMarker(goldHenSource), token), token);
         progress.Report(new InstallProgress(100, "RB4 Deluxe updated successfully"));
+    }
+
+    private static void ApplyRb4dxFiles(string userDirectory, string gameDirectory, string titleId, bool isLlysixRb4,
+        string goldHenSource, string pluginSource, Rb4dxMarker? marker, CancellationToken token)
+    {
+        var destination = isLlysixRb4 ? Path.Combine(userDirectory, "data", "GoldHEN")
+            : Path.Combine(userDirectory, "data", titleId, "GoldHEN");
+        var pluginDest = Path.Combine(gameDirectory, "sce_module", "RB4DX-Plugin.prx");
+        var alternatePlugin = Path.Combine(gameDirectory, "sce_module", "zRB4DX-Plugin.prx");
+        if (!File.Exists(pluginDest) && File.Exists(alternatePlugin)) pluginDest = alternatePlugin;
+        var request = new InstallRequest(InstallMode.Deluxe, userDirectory, Directory.GetParent(gameDirectory)!.FullName,
+            null, null, Directory.GetParent(goldHenSource)!.FullName, null, Path.Combine(userDirectory, "addcont"), [],
+            titleId, true, isLlysixRb4 ? ShadPs4Profile.LlysixRb4 : ShadPs4Profile.Standard);
+        var recovery = InstallationRecoveryService.Begin(request, "", null);
+        using var transaction = new FileTransaction(recovery.Root, titleId, persistent: true);
+        try
+        {
+            InstallationRecoveryService.UpdateStage(recovery, "Updating RB4 Deluxe files");
+            var sourceFiles = Directory.EnumerateFiles(goldHenSource, "*", SearchOption.AllDirectories)
+                .ToDictionary(file => Path.GetRelativePath(goldHenSource, file), StringComparer.OrdinalIgnoreCase);
+            if (Directory.Exists(destination))
+                foreach (var oldFile in Directory.EnumerateFiles(destination, "*", SearchOption.AllDirectories))
+                    if (!sourceFiles.ContainsKey(Path.GetRelativePath(destination, oldFile)))
+                    {
+                        token.ThrowIfCancellationRequested();
+                        transaction.PrepareFile(oldFile);
+                        File.Delete(oldFile);
+                    }
+            foreach (var (relative, source) in sourceFiles)
+            {
+                token.ThrowIfCancellationRequested();
+                var target = Path.Combine(destination, relative);
+                transaction.PrepareFile(target);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(source, target, true);
+            }
+            token.ThrowIfCancellationRequested();
+            transaction.PrepareFile(pluginDest);
+            Directory.CreateDirectory(Path.GetDirectoryName(pluginDest)!);
+            File.Copy(pluginSource, pluginDest, true);
+            transaction.PrepareFile(Path.Combine(userDirectory, Rb4dxVersionFile));
+            if (marker is not null) WriteRb4dxMarker(userDirectory, marker);
+            else DeleteIfExists(Path.Combine(userDirectory, Rb4dxVersionFile));
+            transaction.Commit();
+            InstallationRecoveryService.Complete(recovery);
+        }
+        catch
+        {
+            transaction.Rollback();
+            throw;
+        }
     }
 
     public static string? RollbackRb4dx(string userDirectory, string gameDirectory, string titleId, bool isLlysixRb4)
@@ -259,33 +322,15 @@ internal static class ComponentUpdateService
         var goldHenDest = isLlysixRb4
             ? Path.Combine(userDirectory, "data", "GoldHEN")
             : Path.Combine(userDirectory, "data", titleId, "GoldHEN");
-        var pluginDest = Path.Combine(gameDirectory, "sce_module", "RB4DX-Plugin.prx");
-
         var prevMarker = ReadRb4dxPreviousMarker(userDirectory, titleId);
         var currentMarker = ReadRb4dxMarker(userDirectory);
 
         var tempSwap = Path.Combine(userDirectory, Rb4dxPreviousDir, titleId + "-swap-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            SnapshotInto(tempSwap, goldHenDest, gameDirectory, currentMarker);
-            if (Directory.Exists(goldHenDest)) Directory.Delete(goldHenDest, recursive: true);
-            CopyDirectory(prevGoldHen, goldHenDest, CancellationToken.None);
-            Directory.CreateDirectory(Path.GetDirectoryName(pluginDest)!);
-            File.Copy(prevPlugin, pluginDest, overwrite: true);
-
-            if (prevMarker is not null) WriteRb4dxMarker(userDirectory, prevMarker);
-            else DeleteIfExists(Path.Combine(userDirectory, Rb4dxVersionFile));
-
-            Directory.Delete(prevRoot, recursive: true);
-            Directory.Move(tempSwap, prevRoot);
-            return prevMarker?.CommitSha;
-        }
-        catch
-        {
-            try { if (Directory.Exists(tempSwap)) Directory.Delete(tempSwap, recursive: true); }
-            catch { }
-            throw;
-        }
+        SnapshotInto(tempSwap, goldHenDest, gameDirectory, currentMarker);
+        ApplyRb4dxFiles(userDirectory, gameDirectory, titleId, isLlysixRb4,
+            prevGoldHen, prevPlugin, prevMarker, CancellationToken.None);
+        PublishSnapshot(tempSwap, prevRoot);
+        return prevMarker?.CommitSha;
     }
 
     private static async Task<EmulatorUpdateStatus> CheckEmulatorRemoteAsync(EmulatorUpdateStatus local, CancellationToken token)
@@ -300,6 +345,8 @@ internal static class ComponentUpdateService
                 : EmulatorReleaseChannel.Official;
             var releases = await OfficialDownloads.GetReleaseOptionsAsync(apiChannel, token);
             var latest = releases.FirstOrDefault();
+            var pin = PinnedRelease(PreferencesService.Load(), local.Channel);
+            if (pin is not null) latest = ResolvePinnedRelease(releases, pin);
             if (latest is null)
                 return local;
 
@@ -315,6 +362,8 @@ internal static class ComponentUpdateService
         catch (OperationCanceledException) { throw; }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Forbidden)
         {
+            if (PinnedRelease(PreferencesService.Load(), local.Channel) is { } pin)
+                return local with { Error = $"Could not resolve pinned release {pin}. Retry later; no fallback will be installed." };
             // Fallback to GitHub web redirect when api.github.com rate limit is exceeded.
             try
             {
@@ -372,11 +421,8 @@ internal static class ComponentUpdateService
                 !string.Equals(local.InstalledCommit, "installed", StringComparison.OrdinalIgnoreCase))
             {
                 updateAvailable = !string.IsNullOrWhiteSpace(shortSha) &&
-                                  !string.Equals(local.InstalledCommit, shortSha, StringComparison.OrdinalIgnoreCase);
-            }
-            else if (local.InstalledDate is not null && commitDate is not null)
-            {
-                updateAvailable = commitDate.Value > local.InstalledDate.Value.AddHours(12);
+                                  !(local.InstalledCommit.StartsWith(shortSha, StringComparison.OrdinalIgnoreCase) ||
+                                    shortSha.StartsWith(local.InstalledCommit, StringComparison.OrdinalIgnoreCase));
             }
             else
             {
@@ -387,7 +433,9 @@ internal static class ComponentUpdateService
             {
                 LatestCommit = shortSha,
                 LatestDate = commitDate,
-                UpdateAvailable = updateAvailable
+                UpdateAvailable = updateAvailable,
+                Error = local.InstalledCommit is null or "installed"
+                    ? "Installed build revision is unknown; use Deluxe repair to install the latest build." : null
             };
         }
         catch (OperationCanceledException) { throw; }
@@ -481,15 +529,32 @@ internal static class ComponentUpdateService
     {
         var path = Path.Combine(userDirectory, Rb4dxVersionFile);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, JsonSerializer.Serialize(marker, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(marker, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(path + ".tmp", path, overwrite: true);
     }
 
     private static void SnapshotRb4dx(string userDirectory, string titleId, string goldHenDest, string gameDirectory)
     {
         var prevRoot = Path.Combine(userDirectory, Rb4dxPreviousDir, titleId);
         var currentMarker = ReadRb4dxMarker(userDirectory);
-        if (Directory.Exists(prevRoot)) Directory.Delete(prevRoot, recursive: true);
-        SnapshotInto(prevRoot, goldHenDest, gameDirectory, currentMarker);
+        var staging = prevRoot + "-staging-" + Guid.NewGuid().ToString("N");
+        SnapshotInto(staging, goldHenDest, gameDirectory, currentMarker);
+        PublishSnapshot(staging, prevRoot);
+    }
+
+    private static void PublishSnapshot(string staging, string destination)
+    {
+        var old = destination + "-old-" + Guid.NewGuid().ToString("N");
+        if (Directory.Exists(destination)) Directory.Move(destination, old);
+        try { Directory.Move(staging, destination); }
+        catch
+        {
+            if (Directory.Exists(old)) Directory.Move(old, destination);
+            throw;
+        }
+        try { if (Directory.Exists(old)) Directory.Delete(old, recursive: true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     private static void SnapshotInto(string targetRoot, string goldHenDest, string gameDirectory, Rb4dxMarker? marker)

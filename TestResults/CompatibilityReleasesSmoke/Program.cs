@@ -45,6 +45,7 @@ try
         "PKG filename evidence should identify probable duplicates without claiming verified metadata");
     Assert(report.Items[1].Severity == CompatibilitySeverity.Blocked && report.Items[1].Region == "CUSA02901",
         "verified wrong-region extracted content should be blocked");
+    await MaintenanceRegression.Run(root);
     Console.WriteLine("Compatibility report and emulator release smoke tests passed.");
 }
 finally

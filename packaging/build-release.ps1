@@ -1,9 +1,13 @@
 param(
-    [string]$Version = "0.8.34"
+    [string]$Version
 )
 
 $ErrorActionPreference = "Stop"
 $projectRoot = Split-Path -Parent $PSScriptRoot
+$project = [xml](Get-Content (Join-Path $projectRoot "RB4ShadPS4Installer.csproj"))
+if (-not $Version) { $Version = $project.Project.PropertyGroup.Version }
+if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Expected a numeric major.minor.patch version." }
+$informationVersion = $project.Project.PropertyGroup.InformationalVersion
 $publishDirectory = Join-Path $projectRoot "publish-v$Version"
 $releaseDirectory = Join-Path $projectRoot "release-v$Version"
 $portableZip = Join-Path $releaseDirectory "RB4ShadPS4Installer-Portable-v$Version.zip"
@@ -15,9 +19,10 @@ dotnet publish (Join-Path $projectRoot "RB4ShadPS4Installer.csproj") `
     -c Release -r win-x64 --self-contained true `
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
     -p:DebugType=None `
-    -p:Version=$Version -p:InformationalVersion=$Version `
+    -p:Version=$Version -p:InformationalVersion=$informationVersion `
     -p:FileVersion="$Version.0" -p:AssemblyVersion="$Version.0" `
     -o $publishDirectory
+if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed." }
 
 New-Item -ItemType Directory -Force -Path $portableStageDirectory | Out-Null
 Get-ChildItem -LiteralPath $portableStageDirectory -File | Remove-Item -Force
@@ -38,4 +43,5 @@ if (-not $compiler) {
 }
 
 & $compiler "/DMyAppVersion=$Version" (Join-Path $PSScriptRoot "RB4ShadPS4Installer.iss")
+if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
 Write-Host "Release created in $releaseDirectory"

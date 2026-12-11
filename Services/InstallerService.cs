@@ -209,10 +209,14 @@ internal sealed class InstallerService
                     }
                 }
             }
+            if (!string.IsNullOrWhiteSpace(request.DeluxeSource))
+            {
+                transaction.PrepareFile(Path.Combine(request.UserDirectory, ".rb4dx-version.json"));
+                var installedGoldHen = operations.First(operation => operation.Label == "Installing Deluxe data").Destination;
+                await ComponentUpdateService.RecordInstalledRb4dxFromInstallerAsync(request.UserDirectory, token, installedGoldHen);
+            }
             transaction.Commit();
             InstallationRecoveryService.Complete(recovery);
-            if (!string.IsNullOrWhiteSpace(request.DeluxeSource))
-                await ComponentUpdateService.RecordInstalledRb4dxFromInstallerAsync(request.UserDirectory, token);
             progress.Report(new InstallProgress(100, "Installation complete"));
             return new InstallOutcome(installedContentCount, skippedExistingContentCount);
         }

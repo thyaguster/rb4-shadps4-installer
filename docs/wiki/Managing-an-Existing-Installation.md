@@ -48,6 +48,10 @@ To uninstall content, select one or more installed items and choose **Move selec
 
 ## Backups and rollback
 
+RB4DX maintenance updates and rollback record file changes in the interrupted-install recovery journal. A copy failure restores the previous files automatically; after a process interruption, the normal recovery banner offers restoration. The installed revision is read from the build's embedded version file, not assumed from the latest GitHub commit. Custom or unidentified builds show an unknown revision and can be reinstalled through Deluxe repair.
+
+Launcher save import/export respects shadPS4's configured `home_dir`. Imports target the user assigned to player one in `users.json`; fresh profiles use user `1000`. Ambiguous multi-user profiles require a default player selection in shadPS4. Exports use a portable `home/<user>/savedata/<title>` layout even when the source home is on another drive.
+
 With backups enabled, overwritten files are preserved before installation. If an operation fails after changes begin, the installer attempts to restore the previous state and records details in the installation log.
 
 Before every destination write, the installer durably records the file and its prior state. After a process crash or power loss, the next launch offers **Resume safely**, **Roll back**, and **Clean staging**. Resume first restores the complete checkpoint and then retries the saved request from its original sources; it never continues blindly from a partially copied file.

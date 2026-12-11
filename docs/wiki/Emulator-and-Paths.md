@@ -13,6 +13,8 @@ The folder containing the shadPS4 launcher executable.
 
 Choose **Load releases** to list recent Windows builds for both channels. **Latest automatically** resolves the newest suitable release each time; selecting an exact tag pins that version and the choice is remembered. The list shows publication dates and digest availability. LlysiX RB4 assets without a GitHub-published SHA-256 digest are excluded; official assets continue to verify a digest whenever one is published.
 
+Maintenance updates use the same pin. An unavailable pinned release stops the update instead of switching to latest; an automatic selection stays automatic after updating.
+
 ## User folder
 
 The shadPS4 data folder containing emulator configuration and metadata. The normal Windows default is under `%APPDATA%\shadPS4`.
@@ -20,6 +22,8 @@ The shadPS4 data folder containing emulator configuration and metadata. The norm
 The installer-managed LlysiX build instead uses a portable `user` folder beside `shadPS4QtLauncher.exe`. The RB4 fork resolves portable data from this launcher working directory, rather than from its nested `emulator` folder. This keeps its configuration, saves, sysmodules, and RB4DX files separate from other emulator versions. On first use, the installer safely copies relevant data from the previously selected user folder; it does not delete the original files.
 
 When the managed LlysiX build is updated, this portable profile is copied into the staged new build before the emulator folders are swapped. The preceding build and its original profile remain in the managed `-previous` recovery folder.
+
+Migration includes the active save home, fonts, and sysmodules, including configured custom locations. Copies use the new portable profile's default locations so they remain valid after the staged build is moved into place. Originals remain available.
 
 ## Emulator rollback
 

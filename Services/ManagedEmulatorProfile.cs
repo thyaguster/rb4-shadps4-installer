@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using RB4ShadPS4Installer.Models;
 
 namespace RB4ShadPS4Installer.Services;
@@ -83,10 +84,25 @@ internal static class ManagedEmulatorProfile
 
         foreach (var directory in new[]
                  {
-                     "home", "sys_modules", "custom_modules", "input_config", "game_data",
+                     "custom_modules", "input_config", "game_data",
                      "licenses", "patches", "cheats", "custom_configs", "custom_trophy"
                  })
             CopyDirectoryIfPresent(Path.Combine(source, directory), Path.Combine(destination, directory), token);
+
+        CopyDirectoryIfPresent(ShadPs4Locator.FindHomeDirectory(source), Path.Combine(destination, "home"), token);
+        CopyDirectoryIfPresent(ShadPs4Locator.FindFontsDirectory(source), Path.Combine(destination, "fonts"), token);
+        CopyDirectoryIfPresent(ShadPs4Locator.FindSysModulesDirectory(source), Path.Combine(destination, "sys_modules"), token);
+        var configPath = Path.Combine(destination, "config.json");
+        if (File.Exists(configPath))
+        {
+            var config = JsonNode.Parse(File.ReadAllText(configPath))!.AsObject();
+            var general = config["General"] as JsonObject ?? new JsonObject();
+            config["General"] = general;
+            general["home_dir"] = "";
+            general["font_dir"] = "";
+            general["sys_modules_dir"] = "";
+            File.WriteAllText(configPath, config.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        }
 
         var sourceData = Path.Combine(source, "data");
         var rootGoldHen = Path.Combine(sourceData, "GoldHEN");

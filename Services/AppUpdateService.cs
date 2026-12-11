@@ -17,6 +17,10 @@ internal static class AppUpdateService
     public static Version CurrentVersion =>
         Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0);
 
+    public static bool IsAlpha => Assembly.GetExecutingAssembly()
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+        .Contains("-alpha", StringComparison.OrdinalIgnoreCase) == true;
+
     public static AppEdition CurrentEdition =>
         Path.GetFileName(Environment.ProcessPath ?? string.Empty)
             .Contains("-Portable-", StringComparison.OrdinalIgnoreCase)
