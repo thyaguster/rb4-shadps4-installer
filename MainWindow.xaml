@@ -177,6 +177,12 @@
                             </Border>
                             <Border Background="#10141B" CornerRadius="9" Padding="15" Margin="0,0,0,9">
                                 <StackPanel>
+                                    <TextBlock Text="MiloHax — Rock Band 4 Deluxe" FontWeight="SemiBold" FontSize="15" />
+                                    <TextBlock Foreground="{StaticResource MutedTextBrush}" Margin="0,4,0,0">Rock Band 4 Deluxe is developed and maintained by MiloHax.  <Hyperlink NavigateUri="https://github.com/hmxmilohax/Rock-Band-4-Deluxe" RequestNavigate="OpenLink">Source ↗</Hyperlink>  <Hyperlink NavigateUri="https://rb4dx.milohax.org/" RequestNavigate="OpenLink">Website ↗</Hyperlink></TextBlock>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="#10141B" CornerRadius="9" Padding="15" Margin="0,0,0,9">
+                                <StackPanel>
                                     <TextBlock Text="AzaharPlus — shadPS4Plus PKG Extractor" FontWeight="SemiBold" FontSize="15" />
                                     <TextBlock Foreground="{StaticResource MutedTextBrush}" Margin="0,4,0,0">Standalone command-line PKG extraction used by this installer.  <Hyperlink NavigateUri="https://github.com/AzaharPlus/shadPS4Plus" RequestNavigate="OpenLink">Project &amp; contributors ↗</Hyperlink></TextBlock>
                                 </StackPanel>

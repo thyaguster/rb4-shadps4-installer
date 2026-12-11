@@ -18,6 +18,12 @@ The installer source repository does not include Rock Band 4, updates, DLC, cust
 - Provides the optional RB4-focused Windows build offered by the installer.
 - The known-good build contains mothership-q's upstream RB4 shader fix: <https://github.com/shadps4-emu/shadPS4/commit/36d30e77095612b0dc9ee5da13ec927a1da749ad>
 
+## Rock Band 4 Deluxe / MiloHax
+
+- Source: <https://github.com/hmxmilohax/Rock-Band-4-Deluxe>
+- Website: <https://rb4dx.milohax.org/>
+- Rock Band 4 Deluxe is developed and maintained by MiloHax.
+
 ## shadPS4Plus PKG Extractor / AzaharPlus
 
 - Project: <https://github.com/AzaharPlus/shadPS4Plus>
