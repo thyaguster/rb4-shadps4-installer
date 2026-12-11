@@ -908,7 +908,7 @@ public partial class LauncherWindow : Window
             ShowFpsCounter: ShowFpsCheck.IsChecked == true,
             VolumeSlider: (int)VolumeSlider.Value,
             AudioBackend: int.TryParse(GetSelectedTag(AudioBackendCombo, "0"), out var ab) ? ab : 0,
-            NeoMode: NeoModeCheck.IsChecked == true,
+            NeoMode: false,
             PipelineCacheEnabled: PipelineCacheCheck.IsChecked == true,
             DiscordRpcEnabled: DiscordRpcCheck.IsChecked == true,
             BackgroundControllerInput: BackgroundInputCheck.IsChecked == true,

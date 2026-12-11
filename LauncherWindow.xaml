@@ -614,7 +614,7 @@
                                     </Grid>
                                 </Border>
 
-                                <Border Background="#0D1018" CornerRadius="10" Padding="16" Margin="0,0,0,10">
+                                <Border Background="#0D1018" CornerRadius="10" Padding="16" Margin="0,0,0,10" Visibility="Collapsed">
                                     <Grid>
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                         <StackPanel VerticalAlignment="Center">
