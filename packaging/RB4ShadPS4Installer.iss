@@ -1,6 +1,6 @@
 #define MyAppName "RB4 shadPS4 Installer"
 #ifndef MyAppVersion
-  #define MyAppVersion "0.8.39"
+  #define MyAppVersion "0.8.40"
 #endif
 #define MyAppExeName "RB4ShadPS4Installer.exe"
 
@@ -34,16 +34,17 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut for RB4 shadPS4 Installer"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
-Name: "launcherdesktopicon"; Description: "Create a desktop shortcut for Rock Band 4 Launcher"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
 [Files]
 Source: "..\publish-v{#MyAppVersion}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
-Name: "{group}\Rock Band 4 Launcher"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--launcher"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
-Name: "{autodesktop}\Rock Band 4 Launcher"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--launcher"; Tasks: launcherdesktopicon
+
+[InstallDelete]
+Type: files; Name: "{group}\Rock Band 4 Launcher.lnk"
+Type: files; Name: "{autodesktop}\Rock Band 4 Launcher.lnk"
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent

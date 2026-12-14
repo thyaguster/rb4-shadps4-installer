@@ -2811,14 +2811,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OpenFullscreenLauncher(object sender, RoutedEventArgs e)
-    {
-        SavePreferences();
-        var launcher = new LauncherWindow(this);
-        Hide();
-        launcher.Show();
-    }
-
     protected override void OnClosed(EventArgs e)
     {
         _installationLog?.Dispose();

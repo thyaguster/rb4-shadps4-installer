@@ -18,12 +18,9 @@ public partial class App : Application
         if (e.Args.Contains("--smoke-test", StringComparer.OrdinalIgnoreCase))
         {
             var smokeWindow = new MainWindow();
-            var smokeLauncher = new LauncherWindow();
             try
             {
                 _ = new WindowInteropHelper(smokeWindow).EnsureHandle();
-                _ = new WindowInteropHelper(smokeLauncher).EnsureHandle();
-                smokeLauncher.Close();
                 smokeWindow.Close();
                 Shutdown(0);
             }
@@ -34,9 +31,7 @@ public partial class App : Application
             return;
         }
 
-        Window window = e.Args.Contains("--launcher", StringComparer.OrdinalIgnoreCase)
-            ? new LauncherWindow()
-            : new MainWindow();
+        Window window = new MainWindow();
         MainWindow = window;
         window.Show();
     }
