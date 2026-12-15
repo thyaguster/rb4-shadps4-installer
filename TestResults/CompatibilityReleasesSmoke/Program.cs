@@ -46,6 +46,13 @@ try
     Assert(report.Items[1].Severity == CompatibilitySeverity.Blocked && report.Items[1].Region == "CUSA02901",
         "verified wrong-region extracted content should be blocked");
     await MaintenanceRegression.Run(root);
+    await AddonImportRegression.Run(root);
+    await ContentOrganisationRegression.Run(root);
+    SongConversionRegression.Run(root);
+    NativeSetlistRegression.Run(root);
+    SetlistManagementRegression.Run(root);
+    ContentSongLibraryRegression.Run(root);
+    await LinkedContentRegression.Run(root, WriteSfo);
     Console.WriteLine("Compatibility report and emulator release smoke tests passed.");
 }
 finally

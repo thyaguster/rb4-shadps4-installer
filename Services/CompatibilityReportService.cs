@@ -25,7 +25,7 @@ internal static partial class CompatibilityReportService
     {
         if (!File.Exists(source) && !Directory.Exists(source))
             return new(label, source, "Missing", "Unknown", expectedType, "Unknown", "Unknown",
-                addon ? "RB4DX required" : "No RB4DX requirement", "Source unavailable",
+                addon ? "RB4 add-on required" : "No RB4DX requirement", "Source unavailable",
                 CompatibilitySeverity.Blocked, "The selected source no longer exists.");
         var isPackage = PackageExtractor.IsPackage(source);
         var sourceType = isPackage ? "PKG" : "Extracted folder";
@@ -59,6 +59,13 @@ internal static partial class CompatibilityReportService
                 region = values.GetValueOrDefault("TITLE_ID") ?? "Unknown";
                 contentId = values.GetValueOrDefault("CONTENT_ID") ?? "Unknown";
                 contentType = DescribeCategory(values.GetValueOrDefault("CATEGORY"), expectedType);
+                if (addon)
+                {
+                    var metadata = AddonMetadataService.ReadExtracted(source);
+                    region = metadata.TitleId;
+                    contentId = metadata.ContentId;
+                    AddonMetadataService.Validate(metadata, expectedTitleId);
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
             {
@@ -77,11 +84,11 @@ internal static partial class CompatibilityReportService
             Normalize(item.ContentId).Equals(Normalize(contentId), StringComparison.OrdinalIgnoreCase) ||
             Normalize(Path.GetFileName(item.Folder)).Equals(Normalize(contentId), StringComparison.OrdinalIgnoreCase));
         var duplicateState = duplicate ? "Already installed" : contentId == "Unknown" ? "Unknown until extraction" : "Not installed";
-        var requirement = addon ? (deluxeInstalled ? "RB4DX detected" : "RB4DX required") : "No RB4DX requirement";
-        if (addon && !deluxeInstalled)
+        var requirement = addon ? (deluxeInstalled ? "RB4DX detected" : "Standard RB4 · playback unverified") : "No RB4DX requirement";
+        if (addon && !deluxeInstalled && severity != CompatibilitySeverity.Blocked)
         {
-            severity = CompatibilitySeverity.Blocked;
-            finding = "Additional-content imports stay locked until RB4DX is installed.";
+            severity = CompatibilitySeverity.Attention;
+            finding = "Can be imported without RB4DX. Custom-song playback must be verified in the game.";
         }
         else if (duplicate && severity == CompatibilitySeverity.Ready)
             finding = "Already installed; it will be skipped unless reinstall is enabled.";

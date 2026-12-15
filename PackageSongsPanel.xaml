@@ -1,0 +1,50 @@
+<UserControl x:Class="RB4ShadPS4Installer.PackageSongsPanel"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <Expander IsExpanded="{Binding SongDetails.IsExpanded, Mode=TwoWay}" Margin="0,8,0,0"
+           Header="{Binding SongDetails.Summary, FallbackValue=Scanning songs…, TargetNullValue=Scanning songs…}">
+  <Expander.Template><ControlTemplate TargetType="Expander">
+   <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+    <ToggleButton IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" HorizontalContentAlignment="Left" Cursor="Hand">
+     <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+      <Border Background="Transparent" Padding="0,3"><Grid>
+       <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition/></Grid.ColumnDefinitions>
+       <TextBlock x:Name="Chevron" Text="›" FontSize="18" Foreground="#D8B66A" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5" HorizontalAlignment="Center"><TextBlock.RenderTransform><RotateTransform/></TextBlock.RenderTransform></TextBlock>
+       <ContentPresenter Grid.Column="1" VerticalAlignment="Center"><ContentPresenter.Content><TextBlock Text="{Binding Header, RelativeSource={RelativeSource AncestorType=Expander}}" Foreground="#D8B66A" FontSize="12"/></ContentPresenter.Content></ContentPresenter>
+      </Grid></Border>
+      <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Chevron" Property="RenderTransform"><Setter.Value><RotateTransform Angle="90"/></Setter.Value></Setter></Trigger></ControlTemplate.Triggers>
+     </ControlTemplate></ToggleButton.Template>
+    </ToggleButton>
+    <StackPanel x:Name="Contents" Grid.Row="1" Visibility="Collapsed" Margin="18,5,0,0">
+     <TextBlock Text="{Binding SongDetails.IssueText}" Foreground="#E6B85C" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,7">
+      <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding SongDetails.HasIssues}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+     </TextBlock>
+     <ItemsControl ItemsSource="{Binding SongDetails.VisibleSongs}" MaxHeight="260" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.CanContentScroll="True">
+      <ItemsControl.Template><ControlTemplate TargetType="ItemsControl"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="True" Padding="0,0,10,0" PreviewMouseWheel="ForwardWheelAtEdge"><ItemsPresenter/></ScrollViewer></ControlTemplate></ItemsControl.Template>
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate><DataTemplate>
+       <Border BorderBrush="#292F3C" BorderThickness="0,1,0,0" Padding="0,8,0,8"><Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <Grid Margin="0,0,12,0"><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition/></Grid.ColumnDefinitions>
+         <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Checked="SongSelectionChangedHandler" Unchecked="SongSelectionChangedHandler" VerticalAlignment="Top" Margin="0,2,0,0" ToolTip="Select song for a setlist">
+          <CheckBox.Style><Style TargetType="CheckBox"><Style.Triggers>
+           <DataTrigger Binding="{Binding DataContext.IsEnabled, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="False"><Setter Property="IsEnabled" Value="False"/></DataTrigger>
+           <DataTrigger Binding="{Binding DataContext.IsAvailable, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="False"><Setter Property="IsEnabled" Value="False"/></DataTrigger>
+          </Style.Triggers></Style></CheckBox.Style>
+         </CheckBox>
+        <StackPanel Grid.Column="1">
+         <TextBlock Text="{Binding Name}" Foreground="{StaticResource TextBrush}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding IdentityLabel}"/>
+         <TextBlock Text="{Binding Artist}" Foreground="{StaticResource MutedTextBrush}" FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+         <TextBlock Text="{Binding PlaylistLabel}" Foreground="#D8B66A" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
+        </StackPanel></Grid>
+        <TextBlock Grid.Column="1" Text="{Binding Duration}" Foreground="{StaticResource MutedTextBrush}" FontSize="11" VerticalAlignment="Top" Margin="0,2,0,0"/>
+       </Grid></Border>
+      </DataTemplate></ItemsControl.ItemTemplate>
+     </ItemsControl>
+     <TextBlock Text="Enable, disable and remove affect the whole package." Foreground="{StaticResource MutedTextBrush}" FontSize="10" TextWrapping="Wrap" Margin="0,5,0,0"/>
+    </StackPanel>
+   </Grid>
+   <ControlTemplate.Triggers><Trigger Property="IsExpanded" Value="True"><Setter TargetName="Contents" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers>
+  </ControlTemplate></Expander.Template>
+ </Expander>
+</UserControl>

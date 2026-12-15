@@ -57,8 +57,6 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="30,0">
                     <Button x:Name="OpenGameFolderButton" Content="Open game folder" Style="{StaticResource SecondaryButton}"
                             Click="OpenGameFolder" />
-                    <Button x:Name="LaunchShadPs4Button" Content="Launch shadPS4" Style="{StaticResource PrimaryButton}"
-                            Margin="9,0,0,0" Click="LaunchShadPs4" />
                     <Button Content="Done" Style="{StaticResource SecondaryButton}" Width="100"
                             Margin="9,0,0,0" IsDefault="True" Click="CloseDialog" />
                 </StackPanel>

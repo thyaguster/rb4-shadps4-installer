@@ -16,6 +16,11 @@ internal sealed class InstallerService
         if (!PathUtility.IsUsableAbsolutePath(request.UserDirectory)) errors.Add("Choose a valid absolute shadPS4 user-directory path.");
         if (request.AddonSources.Count > 0 && !PathUtility.IsUsableAbsolutePath(request.AddonDirectory))
             errors.Add("Choose a valid absolute additional-content path.");
+        else if (request.AddonSources.Count > 0 &&
+                 PathUtility.IsUsableAbsolutePath(request.GameLibrary) &&
+                 PathUtility.IsUsableAbsolutePath(request.AddonDirectory) &&
+                 IsSameOrInsideBaseGameFolder(request.GameLibrary, request.AddonDirectory, request.TitleId))
+            errors.Add("Additional content (DLC) folder cannot be the same as the game-library folder (use a separate subfolder such as \\DLC).");
 
         if (errors.Count > 0) return new ValidationResult(false, errors, warnings);
 
@@ -64,6 +69,17 @@ internal sealed class InstallerService
         return new ValidationResult(errors.Count == 0, errors, warnings);
     }
 
+    private static bool IsSameOrInsideBaseGameFolder(string gameLibrary, string addonDirectory, string titleId)
+    {
+        var normalizedLibrary = Path.GetFullPath(gameLibrary).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var normalizedAddon = Path.GetFullPath(addonDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (string.Equals(normalizedLibrary, normalizedAddon, StringComparison.OrdinalIgnoreCase))
+            return true;
+        var baseGameFolder = Path.Combine(normalizedLibrary, titleId);
+        return string.Equals(normalizedAddon, baseGameFolder, StringComparison.OrdinalIgnoreCase) ||
+               normalizedAddon.StartsWith(baseGameFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    }
+
     public async Task<InstallOutcome> InstallAsync(InstallRequest request, IProgress<InstallProgress> progress, CancellationToken token)
     {
         var validation = Validate(request);
@@ -88,9 +104,12 @@ internal sealed class InstallerService
 
         string? temporaryDeluxe = null;
         var installedContentCount = 0;
+        var importedSources = new List<(string ContentId, string Source)>();
+        var importBatchId = Guid.NewGuid().ToString("N");
         var skippedExistingContentCount = 0;
         try
         {
+            var linkedIdentities = request.AddonSources.Count > 0 ? LinkedContentService.RegisteredIds(request.AddonDirectory, request.TitleId) : new HashSet<string>();
             InstallationRecoveryService.UpdateStage(recovery, "Extracting and validating sources");
             var packageCount = (PackageExtractor.IsPackage(request.BaseGameSource) ? 1 : 0) +
                 (PackageExtractor.IsPackage(request.PatchSource) ? 1 : 0) +
@@ -139,6 +158,8 @@ internal sealed class InstallerService
                 else addonRoot = source;
 
                 var addon = ResolveAddon(addonRoot, request.TitleId);
+                if (linkedIdentities.Contains(addon.ContentId))
+                    throw new InvalidOperationException("This content ID is linked to an external folder. Remove its link before installing a copied replacement: " + addon.ContentId);
                 var activeDestination = Path.Combine(request.AddonDirectory, request.TitleId, addon.ContentId);
                 var disabledDestination = Path.Combine(ContentProfileService.DisabledRoot(request.AddonDirectory, request.TitleId), addon.ContentId);
                 var destination = Directory.Exists(disabledDestination) ? disabledDestination : activeDestination;
@@ -149,6 +170,7 @@ internal sealed class InstallerService
                     continue;
                 }
                 operations.Add((addon.Root, destination, $"Installing add-on: {addon.ContentId}"));
+                importedSources.Add((addon.ContentId, request.OriginalAddonSources?.GetValueOrDefault(source) ?? source));
                 installedContentCount++;
             }
 
@@ -209,12 +231,13 @@ internal sealed class InstallerService
                     }
                 }
             }
-            if (!string.IsNullOrWhiteSpace(request.DeluxeSource))
+            if (request.Mode == InstallMode.Deluxe && !string.IsNullOrWhiteSpace(request.DeluxeSource))
             {
                 transaction.PrepareFile(Path.Combine(request.UserDirectory, ".rb4dx-version.json"));
                 var installedGoldHen = operations.First(operation => operation.Label == "Installing Deluxe data").Destination;
                 await ComponentUpdateService.RecordInstalledRb4dxFromInstallerAsync(request.UserDirectory, token, installedGoldHen);
             }
+            ContentLibraryService.RecordImports(request.AddonDirectory, request.TitleId, importedSources, importBatchId, transaction.PrepareFile);
             transaction.Commit();
             InstallationRecoveryService.Complete(recovery);
             progress.Report(new InstallProgress(100, "Installation complete"));
@@ -265,37 +288,9 @@ internal sealed class InstallerService
 
     private static (string Root, string ContentId) ResolveAddon(string path, string expectedTitleId)
     {
-        var sfoFiles = Directory.EnumerateFiles(path, "param.sfo", SearchOption.AllDirectories)
-            .Where(file => string.Equals(Path.GetFileName(Path.GetDirectoryName(file)), "sce_sys", StringComparison.OrdinalIgnoreCase))
-            .Prepend(Path.Combine(path, "sce_sys", "param.sfo"))
-            .Where(File.Exists)
-            .Distinct(StringComparer.OrdinalIgnoreCase);
-
-        var foundWrongTitle = new List<string>();
-        foreach (var sfo in sfoFiles)
-        {
-            var values = ParamSfoReader.Read(sfo);
-            if (!values.TryGetValue("TITLE_ID", out var titleId) ||
-                !titleId.Equals(expectedTitleId, StringComparison.OrdinalIgnoreCase))
-            {
-                if (!string.IsNullOrWhiteSpace(titleId)) foundWrongTitle.Add(titleId);
-                continue;
-            }
-            if (!values.TryGetValue("CONTENT_ID", out var contentId) || string.IsNullOrWhiteSpace(contentId))
-                continue;
-            var root = Directory.GetParent(Path.GetDirectoryName(sfo)!)!.FullName;
-            return (root, SanitizeDirectoryName(contentId));
-        }
-        var detail = foundWrongTitle.Count > 0
-            ? $"It targets {string.Join(", ", foundWrongTitle.Distinct())}, not {expectedTitleId}."
-            : "No matching sce_sys\\param.sfo with a CONTENT_ID was found.";
-        throw new InvalidDataException(detail);
-    }
-
-    private static string SanitizeDirectoryName(string value)
-    {
-        foreach (var invalid in Path.GetInvalidFileNameChars()) value = value.Replace(invalid, '_');
-        return value.Trim();
+        var metadata = AddonMetadataService.ReadExtracted(path);
+        AddonMetadataService.Validate(metadata, expectedTitleId);
+        return (metadata.Root, metadata.ContentId);
     }
 
     private static string EnsureExtractedPackage(string path, string expectedTitleId, bool patch)

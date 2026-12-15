@@ -5,7 +5,7 @@ namespace RB4ShadPS4Installer;
 
 public partial class ConfirmationWindow : Window
 {
-    public ConfirmationWindow(string title, string heading, string message, string action)
+    public ConfirmationWindow(string title, string heading, string message, string action, bool showCancel = true)
     {
         InitializeComponent();
         Title = title;
@@ -13,6 +13,7 @@ public partial class ConfirmationWindow : Window
         HeadingText.Text = heading;
         MessageText.Text = message;
         ConfirmButton.Content = action;
+        CancelButton.Visibility = showCancel ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void DragHeader(object sender, MouseButtonEventArgs e)

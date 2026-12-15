@@ -17,10 +17,10 @@
     <NeutralLanguage>en</NeutralLanguage>
     <ApplicationIcon Condition="Exists('Assets/app.ico')">Assets/app.ico</ApplicationIcon>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <Version>0.8.40</Version>
-    <FileVersion>0.8.40.0</FileVersion>
-    <AssemblyVersion>0.8.40.0</AssemblyVersion>
-    <InformationalVersion>0.8.40-alpha</InformationalVersion>
+    <Version>0.8.41</Version>
+    <FileVersion>0.8.41.0</FileVersion>
+    <AssemblyVersion>0.8.41.0</AssemblyVersion>
+    <InformationalVersion>0.8.41-alpha</InformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <None Remove="Assets\app-icon.png" />

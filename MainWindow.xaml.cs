@@ -32,6 +32,7 @@ public partial class MainWindow : Window
     private bool _checkingForAppUpdates;
     private bool _downloadingAppUpdate;
     private IReadOnlyList<InstalledContentItem> _installedContent = [];
+    private CancellationTokenSource? _contentSongScan;
     private InstallationHealthReport? _healthReport;
     private Task<InstallationHealthReport?>? _healthCheckTask;
     private CancellationTokenSource? _healthCheckCancellation;
@@ -70,6 +71,10 @@ public partial class MainWindow : Window
         else if (!string.IsNullOrWhiteSpace(saved?.AddonDirectory)) AddonDirectoryText.Text = PathUtility.Normalize(saved.AddonDirectory);
         else SetAutoAddonDirectory();
         PackageExtractorText.Text = PathUtility.Normalize(saved?.PackageExtractor ?? PackageExtractor.FindBundled() ?? string.Empty);
+        UpdatePackageExtractorSetupVisibility();
+        UpdateShadPs4SetupVisibility();
+        if (string.IsNullOrWhiteSpace(DeluxeSourceText.Text))
+            DeluxeSourceText.Text = PathUtility.Normalize(OfficialDownloads.FindLatestDownloadedDeluxe() ?? string.Empty);
         LauncherShortcutCheck.IsChecked = saved?.MaintainLauncherShortcut == true;
         GameShortcutCheck.IsChecked = saved?.MaintainGameShortcut == true;
         AutoCheckForUpdatesCheck.IsChecked = saved?.AutoCheckForUpdates != false;
@@ -538,9 +543,9 @@ public partial class MainWindow : Window
         }
         if (installedContentView)
         {
-            var importsUnlocked = _detectedGame?.DeluxeInstalled == true;
+            var importsUnlocked = _detectedGame is not null;
             AddonPanel.Visibility = importsUnlocked ? Visibility.Visible : Visibility.Collapsed;
-            ContentRequirementPanel.Visibility = importsUnlocked ? Visibility.Collapsed : Visibility.Visible;
+            ContentRequirementPanel.Visibility = importsUnlocked && !_detectedGame!.DeluxeInstalled ? Visibility.Visible : Visibility.Collapsed;
         }
 
         if (settingsView || creditsView || installedContentView || healthView)
@@ -721,6 +726,12 @@ public partial class MainWindow : Window
         }
 
         _detectedGame = detected;
+        if (string.Equals(DeluxeMaintenanceRb4dxText.Text, "no game detected", StringComparison.Ordinal))
+        {
+            DeluxeMaintenanceRb4dxText.Text = detected.DeluxeInstalled
+                ? "installed (checking latest…)"
+                : "not installed";
+        }
         _showUpdatePanel = false;
         _showDeluxePanel = false;
         GameLibraryText.Text = detected.GameLibrary;
@@ -782,7 +793,9 @@ public partial class MainWindow : Window
     {
         var titleId = _detectedGame?.TitleId ?? (EuTitleRadio.IsChecked == true ? "CUSA02901" : "CUSA02084");
         var addonDirectory = PathUtility.Normalize(AddonDirectoryText.Text);
+        var expandedPacks = _installedContent.Where(i => i.SongDetails?.IsExpanded == true).Select(i => i.ContentId).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _installedContent = ContentProfileService.FindAll(addonDirectory, titleId);
+        ContentFilters.Refresh(_installedContent);
         var active = _installedContent.Where(item => item.IsEnabled).ToArray();
         var customCount = active.Count(item => item.IsCustomSong);
         var unclassifiedCount = active.Length - customCount;
@@ -792,84 +805,48 @@ public partial class MainWindow : Window
             : customCount > 0
                 ? $"{customCount:N0} recognized custom item{(customCount == 1 ? string.Empty : "s")}"
                 : $"{unclassifiedCount:N0} DLC/unclassified item{(unclassifiedCount == 1 ? string.Empty : "s")}";
-        InstalledContentSummaryText.Text = $"{breakdown} enabled for {titleId}; {disabledCount:N0} disabled. Classification uses package titles; ambiguous items stay unclassified.";
+        InstalledContentSummaryText.Text = $"{breakdown} enabled for {titleId}; {disabledCount:N0} disabled. Source labels use package titles or your own labels; unknown origins stay unclassified.";
         ExportContentCatalogButton.IsEnabled = _installedContent.Count > 0;
         RefreshContentProfiles();
+        UpdateInstalledSetlistAction();
         ApplyInstalledContentFilter();
         RefreshQueuedContentStatus();
+        LoadInstalledSongDetails(_installedContent, PathUtility.Normalize(UserDirectoryText.Text), titleId, expandedPacks);
+    }
+
+    private async void LoadInstalledSongDetails(IReadOnlyList<InstalledContentItem> items, string user, string title, IReadOnlySet<string> expandedPacks)
+    {
+        _contentSongScan?.Cancel();
+        var scan = new CancellationTokenSource(); _contentSongScan = scan;
+        try
+        {
+            var enriched = await Task.Run(() => ContentSongLibraryService.Load(items, user, title, scan.Token));
+            if (scan.IsCancellationRequested || !ReferenceEquals(_installedContent, items)) return;
+            foreach (var item in enriched) if (expandedPacks.Contains(item.ContentId) && item.SongDetails is not null) item.SongDetails.IsExpanded = true;
+            var selected = InstalledContentList.SelectedItems.Cast<InstalledContentItem>().Select(i => i.ContentId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            _installedContent = enriched; UpdateInstalledSetlistAction(); ApplyInstalledContentFilter();
+            foreach (var item in InstalledContentList.Items.OfType<InstalledContentItem>().Where(i => selected.Contains(i.ContentId))) InstalledContentList.SelectedItems.Add(item);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        { if (ReferenceEquals(_installedContent, items)) ShowStatus("Could not read pack song details: " + ex.Message, true); }
+        finally { if (ReferenceEquals(_contentSongScan, scan)) _contentSongScan = null; scan.Dispose(); }
     }
 
     private void RefreshContentProfiles()
     {
-        if (ContentProfileCombo is null) return;
-        var titleId = _detectedGame?.TitleId ?? (EuTitleRadio.IsChecked == true ? "CUSA02901" : "CUSA02084");
-        var selectedName = (ContentProfileCombo.SelectedItem as ContentProfileSummary)?.Name;
-        var profiles = ContentProfileService.List(PathUtility.Normalize(AddonDirectoryText.Text), titleId);
-        ContentProfileCombo.ItemsSource = profiles;
-        ContentProfileCombo.SelectedItem = profiles.FirstOrDefault(profile => profile.Name.Equals(selectedName, StringComparison.CurrentCultureIgnoreCase));
-        if (ContentProfileCombo.SelectedItem is null && profiles.Count > 0) ContentProfileCombo.SelectedIndex = 0;
-        ContentProfileSelectionChanged(ContentProfileCombo, null!);
+        if (ContentProfileActiveText is null) return;
+        var title = _detectedGame?.TitleId ?? (EuTitleRadio.IsChecked == true ? "CUSA02901" : "CUSA02084");
+        try { ContentProfileActiveText.Text = "Active: " + ContentProfileService.State(PathUtility.Normalize(AddonDirectoryText.Text), title, _installedContent).Display; }
+        catch (Exception ex) { ContentProfileActiveText.Text = "Profiles unavailable: " + ex.Message; }
     }
 
-    private void ContentProfileSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ManageContentProfiles(object sender, RoutedEventArgs e)
     {
-        var selected = ContentProfileCombo?.SelectedItem as ContentProfileSummary;
-        if (ApplyContentProfileButton is not null) ApplyContentProfileButton.IsEnabled = selected is not null;
-        if (DeleteContentProfileButton is not null) DeleteContentProfileButton.IsEnabled = selected is not null;
-        if (selected is not null && ContentProfileNameText is not null) ContentProfileNameText.Text = selected.Name;
-    }
-
-    private void SaveContentProfile(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var titleId = _detectedGame?.TitleId ?? (EuTitleRadio.IsChecked == true ? "CUSA02901" : "CUSA02084");
-            var name = ContentProfileNameText.Text;
-            ContentProfileService.Save(PathUtility.Normalize(AddonDirectoryText.Text), titleId, name, _installedContent);
-            RefreshContentProfiles();
-            ShowStatus($"Saved content profile “{name.Trim()}” with {_installedContent.Count(item => item.IsEnabled):N0} enabled item(s).", false, success: true);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            ShowStatus("Could not save the content profile: " + ex.Message, true);
-        }
-    }
-
-    private void ApplyContentProfile(object sender, RoutedEventArgs e)
-    {
-        if (ContentProfileCombo.SelectedItem is not ContentProfileSummary profile) return;
-        var confirmation = new ConfirmationWindow(
-            "Apply content profile",
-            $"Switch to “{profile.Name}”?",
-            $"The active set will be changed to the {profile.EnabledCount:N0} item(s) saved in this profile. Files are moved, not deleted.",
-            "Apply profile") { Owner = this };
-        if (confirmation.ShowDialog() != true || !EnsureShadPs4Closed("switch content profiles")) return;
-        try
-        {
-            var titleId = _detectedGame?.TitleId ?? (EuTitleRadio.IsChecked == true ? "CUSA02901" : "CUSA02084");
-            var moved = ContentProfileService.Apply(PathUtility.Normalize(AddonDirectoryText.Text), titleId, profile.Name);
-            TryDetectInstalledGame(showNotFound: false);
-            RefreshInstalledContent();
-            ShowStatus($"Applied “{profile.Name}”; moved {moved:N0} content folder(s). Restart shadPS4 before playing.", false, success: true);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
-        {
-            ShowStatus("Could not apply the content profile: " + ex.Message, true);
-        }
-    }
-
-    private void DeleteContentProfile(object sender, RoutedEventArgs e)
-    {
-        if (ContentProfileCombo.SelectedItem is not ContentProfileSummary profile) return;
-        var confirmation = new ConfirmationWindow(
-            "Delete content profile", $"Delete “{profile.Name}”?",
-            "Only the saved profile definition is deleted. Installed content is not changed.", "Delete profile") { Owner = this };
-        if (confirmation.ShowDialog() != true) return;
-        var titleId = _detectedGame?.TitleId ?? (EuTitleRadio.IsChecked == true ? "CUSA02901" : "CUSA02084");
-        ContentProfileService.Delete(PathUtility.Normalize(AddonDirectoryText.Text), titleId, profile.Name);
-        ContentProfileNameText.Clear();
-        RefreshContentProfiles();
-        ShowStatus($"Deleted content profile “{profile.Name}”.", false, success: true);
+        var title = _detectedGame?.TitleId ?? (EuTitleRadio.IsChecked == true ? "CUSA02901" : "CUSA02084");
+        var manager = new ContentProfileManagerWindow(PathUtility.Normalize(AddonDirectoryText.Text), title) { Owner = this };
+        manager.ShowDialog();
+        if (manager.Changed) { TryDetectInstalledGame(showNotFound: false); RefreshInstalledContent(); }
     }
 
     private async void ExportInstalledContentCatalog(object sender, RoutedEventArgs e)
@@ -956,12 +933,9 @@ public partial class MainWindow : Window
     private void ApplyInstalledContentFilter()
     {
         var query = InstalledContentFilterText?.Text.Trim() ?? string.Empty;
-        var filtered = string.IsNullOrWhiteSpace(query)
-            ? _installedContent
-            : _installedContent.Where(item =>
-                item.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
-                item.ContentId.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                item.Folder.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        IReadOnlyList<InstalledContentItem> filtered = _installedContent.Where(item =>
+            ContentFilters.Matches(item) && ContentLibraryService.MatchesQuery(item, query)).ToArray();
+        foreach (var item in filtered) item.SongDetails?.ApplySearch(query);
         InstalledContentList.ItemsSource = filtered;
         NoInstalledContentText.Text = _installedContent.Count == 0
             ? "No installed DLC or custom-song folders were found for this game."
@@ -977,11 +951,25 @@ public partial class MainWindow : Window
     private void InstalledContentSelectionChanged(object sender, SelectionChangedEventArgs e) =>
         UpdateInstalledContentSelection();
 
+    private void ContentFiltersChanged(object? sender, EventArgs e)
+    {
+        if (IsInitialized && InstalledContentList is not null) ApplyInstalledContentFilter();
+    }
+
+    private void OrganiseInstalledContent(object sender, RoutedEventArgs e)
+    {
+        var selected = InstalledContentList.SelectedItems.Cast<InstalledContentItem>().ToArray();
+        if (selected.Length == 0) { ShowStatus("Select one or more installed packages to organise.", false); return; }
+        var titleId = _detectedGame?.TitleId ?? (EuTitleRadio.IsChecked == true ? "CUSA02901" : "CUSA02084");
+        var dialog = new ContentOrganisationWindow(PathUtility.Normalize(AddonDirectoryText.Text), titleId, _installedContent, selected) { Owner = this };
+        if (dialog.ShowDialog() == true) RefreshInstalledContent();
+    }
+
     private void UpdateInstalledContentSelection()
     {
         var selected = InstalledContentList.SelectedItems.Cast<InstalledContentItem>().ToArray();
         OpenInstalledContentFolderButton.IsEnabled = selected.Length == 1;
-        DeleteInstalledContentButton.IsEnabled = selected.Length > 0;
+        DeleteInstalledContentButton.IsEnabled = selected.Length > 0 && selected.All(i => !i.IsLinked);
         DisableInstalledContentButton.IsEnabled = selected.Any(item => item.IsEnabled);
         EnableInstalledContentButton.IsEnabled = selected.Any(item => !item.IsEnabled);
         DeleteInstalledContentButton.Content = selected.Length > 1
@@ -1022,6 +1010,7 @@ public partial class MainWindow : Window
     {
         var selected = InstalledContentList.SelectedItems.Cast<InstalledContentItem>().ToArray();
         if (selected.Length == 0) return;
+        if (selected.Any(i => i.IsLinked)) { ShowStatus("Use Linked folders → Remove links. Original folders will not be deleted.", true); return; }
         var titleId = _detectedGame?.TitleId ?? (EuTitleRadio.IsChecked == true ? "CUSA02901" : "CUSA02084");
         var contentRoot = Path.GetFullPath(Path.Combine(PathUtility.Normalize(AddonDirectoryText.Text), titleId))
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -1088,9 +1077,17 @@ public partial class MainWindow : Window
     private void InstallQueuedContent(object sender, RoutedEventArgs e)
     {
         var queued = AddonSourcesList.Items.Cast<AddonQueueItem>().ToArray();
-        if (queued.Length > 0 && ReplaceInstalledContentCheck.IsChecked != true && queued.All(item => item.IsInstalled))
+        var selected = queued.Where(item => item.IsSelected && !item.WrongRegion).ToArray();
+        if (selected.Length == 0)
         {
-            ShowStatus("Every queued item is already installed. Remove it from the queue or enable deliberate reinstall.", true);
+            ShowStatus(queued.Any(item => item.WrongRegion)
+                ? "No valid items selected to install. Add or select items matching your RB4 region."
+                : "Select at least one valid queued item to install.", true);
+            return;
+        }
+        if (ReplaceInstalledContentCheck.IsChecked != true && selected.All(item => item.IsInstalled))
+        {
+            ShowStatus("Every selected item is already installed. Uncheck it or enable deliberate reinstall.", true);
             return;
         }
         ContentModeRadio.IsChecked = true;
@@ -1344,7 +1341,15 @@ public partial class MainWindow : Window
     private void BrowseAddonDirectory(object sender, RoutedEventArgs e)
     {
         var value = PickFolder("Choose where extracted DLC and custom songs are installed", AddonDirectoryText.Text);
-        if (value is not null) AddonDirectoryText.Text = value;
+        if (value is null) return;
+        var library = PathUtility.Normalize(GameLibraryText.Text);
+        if (!string.IsNullOrWhiteSpace(library) &&
+            string.Equals(PathUtility.Normalize(value), library, StringComparison.OrdinalIgnoreCase))
+        {
+            value = Path.Combine(value, "DLC");
+            ShowStatus("Used a \\DLC subfolder so DLC stays separate from the base game folder.", false);
+        }
+        AddonDirectoryText.Text = value;
     }
 
     private void BrowseBaseSource(object sender, RoutedEventArgs e) => SetFolder(BaseSourceText, "Choose the extracted RB4 base-game folder");
@@ -1382,6 +1387,34 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog() == true) PackageExtractorText.Text = dialog.FileName;
     }
 
+    private void PackageExtractorTextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        UpdatePackageExtractorSetupVisibility();
+    }
+
+    private void UpdatePackageExtractorSetupVisibility()
+    {
+        if (PackageExtractorSetupPanel is null) return;
+        var path = PathUtility.Normalize(PackageExtractorText.Text);
+        PackageExtractorSetupPanel.Visibility = !string.IsNullOrWhiteSpace(path) && File.Exists(path)
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
+
+    private void ShadPs4InstallTextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        UpdateShadPs4SetupVisibility();
+    }
+
+    private void UpdateShadPs4SetupVisibility()
+    {
+        if (ShadPs4SetupPanel is null) return;
+        var path = PathUtility.Normalize(ShadPs4InstallText.Text);
+        ShadPs4SetupPanel.Visibility = !string.IsNullOrWhiteSpace(path) && HasShadPs4Launcher(path)
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
+
     private void AddAddonPackages(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog
@@ -1393,6 +1426,44 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog() != true) return;
         var added = QueueAddonSources(dialog.FileNames);
         ShowStatus($"Added {added} DLC/custom-song PKG{(added == 1 ? string.Empty : "s")} to the queue.", false, success: added > 0);
+    }
+
+    private void InstalledSongSelectionChanged(object sender, RoutedEventArgs e) => UpdateInstalledSetlistAction();
+    private void UpdateInstalledSetlistAction()
+    {
+        if (InstalledSetlistsButton is null) return;
+        var count = LibrarySetlistSelectionService.Selected(_installedContent).Length;
+        InstalledSetlistsButton.Content = count == 0 ? "In-game setlists…" : $"Add to setlist… ({count})";
+        InstalledSetlistsButton.ToolTip = count == 0 ? "Expand a package and check songs to add them." : $"Add {count} selected songs, including selections hidden by filters.";
+    }
+
+    private void SetlistsClicked(object sender, RoutedEventArgs e)
+    {
+        if (_detectedGame is not { } game) { ShowStatus("Select an installed RB4 game first.", true); return; }
+        new SetlistManagerWindow(game, PathUtility.Normalize(UserDirectoryText.Text), PathUtility.Normalize(AddonDirectoryText.Text), incomingSongs: LibrarySetlistSelectionService.Selected(_installedContent)) { Owner = this }.ShowDialog();
+        RefreshInstalledContent();
+    }
+
+    private void LinkedFoldersClicked(object sender, RoutedEventArgs e)
+    {
+        if (_detectedGame is not { } game) { ShowStatus("Select an installed RB4 game first.", true); return; }
+        try
+        {
+            var dialog = new LinkedContentWindow(PathUtility.Normalize(AddonDirectoryText.Text), game.TitleId,
+                GameLaunchService.FindSilentExecutable(PathUtility.Normalize(ShadPs4InstallText.Text))) { Owner = this };
+            dialog.ShowDialog();
+            if (dialog.Changed) RefreshInstalledContent();
+        }
+        catch (Exception ex) { ShowStatus(ex.Message, true); }
+    }
+
+    private void ImportConvertedSongs(object sender, RoutedEventArgs e)
+    {
+        var game = _detectedGame;
+        if (game is null) { ShowStatus("Select an installed RB4 game first.", true); return; }
+        var dialog = new SongImportWindow(game, PathUtility.Normalize(UserDirectoryText.Text), PathUtility.Normalize(AddonDirectoryText.Text)) { Owner = this };
+        dialog.ShowDialog();
+        if (dialog.Imported) { TryDetectInstalledGame(showNotFound: false); RefreshInstalledContent(); }
     }
 
     private void AddAddonPackageFolder(object sender, RoutedEventArgs e)
@@ -1447,10 +1518,21 @@ public partial class MainWindow : Window
     {
         if (AddonSourcesList is null) return;
         var titleId = _detectedGame?.TitleId ?? (EuTitleRadio.IsChecked == true ? "CUSA02901" : "CUSA02084");
-        var sources = AddonSourcesList.Items.Cast<AddonQueueItem>().Select(item => item.Source).ToArray();
+        var previous = AddonSourcesList.Items.Cast<AddonQueueItem>().ToArray();
         AddonSourcesList.Items.Clear();
-        foreach (var source in sources)
-            AddonSourcesList.Items.Add(AddonContentInspector.Inspect(source, titleId, _installedContent));
+        foreach (var oldItem in previous)
+        {
+            var inspected = AddonContentInspector.Inspect(oldItem.Source, titleId, _installedContent);
+            if (!inspected.WrongRegion)
+                inspected.IsSelected = oldItem.WrongRegion ? true : oldItem.IsSelected;
+            AddonSourcesList.Items.Add(inspected);
+        }
+        UpdateQueuedContentSummary();
+    }
+
+    private void QueuedItemSelectionChanged(object sender, RoutedEventArgs e)
+    {
+        if (!IsInitialized || QueuedContentStatusText is null) return;
         UpdateQueuedContentSummary();
     }
 
@@ -1464,16 +1546,25 @@ public partial class MainWindow : Window
     {
         if (QueuedContentStatusText is null) return;
         var items = AddonSourcesList.Items.Cast<AddonQueueItem>().ToArray();
+        var wrongRegion = items.Count(item => item.WrongRegion);
         var installed = items.Count(item => item.IsInstalled);
+        var selectedToInstall = items.Count(item =>
+            item.IsSelected && !item.WrongRegion && (ReplaceInstalledContentCheck.IsChecked == true || !item.IsInstalled));
         if (installed == 0 && ReplaceInstalledContentCheck.IsChecked == true)
             ReplaceInstalledContentCheck.IsChecked = false;
         ReplaceInstalledContentCheck.Visibility = installed > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (installed == 0)
-            QueuedContentStatusText.Text = items.Length == 0 ? "Drop content here or use the buttons below." : $"{items.Length:N0} item(s) queued; no installed duplicates detected.";
+        if (items.Length == 0)
+            QueuedContentStatusText.Text = "Drop content here or use the buttons below.";
+        else if (wrongRegion > 0)
+            QueuedContentStatusText.Text = selectedToInstall > 0
+                ? $"{selectedToInstall:N0} valid item(s) selected to install; {wrongRegion:N0} wrong-region item(s) unchecked and skipped."
+                : $"{wrongRegion:N0} wrong-region item(s) highlighted in red; no valid items selected to install.";
+        else if (installed == 0)
+            QueuedContentStatusText.Text = $"{selectedToInstall:N0} of {items.Length:N0} item(s) selected to install; no installed duplicates detected.";
         else if (ReplaceInstalledContentCheck.IsChecked == true)
-            QueuedContentStatusText.Text = $"{installed:N0} installed item(s) will be deliberately reinstalled.";
+            QueuedContentStatusText.Text = $"{selectedToInstall:N0} item(s) selected ({installed:N0} installed item(s) will be deliberately reinstalled).";
         else
-            QueuedContentStatusText.Text = $"{installed:N0} installed duplicate(s) will be skipped. Enable reinstall only to repair or replace them.";
+            QueuedContentStatusText.Text = $"{selectedToInstall:N0} item(s) selected; {installed:N0} installed duplicate(s) will be skipped. Enable reinstall only to repair or replace them.";
     }
 
     private void RefreshBackups(object sender, RoutedEventArgs e) => RefreshLatestBackup();
@@ -1805,10 +1896,53 @@ public partial class MainWindow : Window
     private void UpdateEmulatorDownloadButtons()
     {
         if (DownloadRb4ShadPs4Button is null) return;
-        DownloadRb4ShadPs4Button.IsEnabled = _downloadCancellation is null &&
+        UpdateChannelButton(
+            DownloadRb4ShadPs4Button,
+            Rb4EmulatorReleaseCombo,
+            _rb4EmulatorReleaseTag,
+            ManagedEmulatorChannel.LlysixRb4,
+            OfficialDownloads.Rb4ShadPs4Directory);
+        SetupDownloadRb4ShadPs4Button.IsEnabled = _downloadCancellation is null &&
             (_rb4EmulatorReleaseTag is null || (Rb4EmulatorReleaseCombo.SelectedItem as EmulatorReleaseSelection)?.Option is not null);
-        DownloadShadPs4Button.IsEnabled = _downloadCancellation is null &&
-            (_officialEmulatorReleaseTag is null || (OfficialEmulatorReleaseCombo.SelectedItem as EmulatorReleaseSelection)?.Option is not null);
+        UpdateChannelButton(
+            DownloadShadPs4Button,
+            OfficialEmulatorReleaseCombo,
+            _officialEmulatorReleaseTag,
+            ManagedEmulatorChannel.Official,
+            OfficialDownloads.DefaultShadPs4Directory);
+    }
+
+    private void UpdateChannelButton(
+        Button button,
+        ComboBox combo,
+        string? pinnedTag,
+        ManagedEmulatorChannel channel,
+        string managedRoot)
+    {
+        var selectedOption = (combo.SelectedItem as EmulatorReleaseSelection)?.Option;
+        var canDownload = _downloadCancellation is null && (pinnedTag is null || selectedOption is not null);
+        var installedTag = ComponentUpdateService.ReadInstalledEmulatorTag(managedRoot, channel);
+
+        if (selectedOption is not null)
+        {
+            var sameAsInstalled = !string.IsNullOrWhiteSpace(installedTag) &&
+                string.Equals(installedTag, selectedOption.Tag, StringComparison.OrdinalIgnoreCase);
+            button.Content = sameAsInstalled ? "Up to date" : string.IsNullOrWhiteSpace(installedTag) ? "Install selected" : "Switch / Install";
+            button.IsEnabled = canDownload && !sameAsInstalled;
+            return;
+        }
+
+        var reportMatch = _componentReport?.Emulator.Channel == channel ? _componentReport.Emulator : null;
+        if (reportMatch?.LatestRelease is not null && !string.IsNullOrWhiteSpace(installedTag))
+        {
+            var isLatest = string.Equals(installedTag, reportMatch.LatestRelease.Tag, StringComparison.OrdinalIgnoreCase);
+            button.Content = isLatest ? "Up to date" : "Update";
+            button.IsEnabled = canDownload && !isLatest;
+            return;
+        }
+
+        button.Content = string.IsNullOrWhiteSpace(installedTag) ? "Install selected" : "Check / Update";
+        button.IsEnabled = canDownload;
     }
 
     private EmulatorReleaseOption? SelectedEmulatorRelease(bool rb4Compatible) =>
@@ -1940,7 +2074,9 @@ public partial class MainWindow : Window
                 }
             }
             SavePreferences();
+            TryDetectInstalledGame(showNotFound: false);
             RefreshDesktopShortcuts(showSuccess: false);
+            _ = CheckComponentsPassiveAsync();
             var selectedVersion = SelectedEmulatorRelease(rb4Compatible)?.Tag;
             var message = !rb4Compatible
                 ? $"Official shadPS4 {(selectedVersion ?? "latest")} downloaded and extracted successfully."
@@ -2002,24 +2138,24 @@ public partial class MainWindow : Window
         var mode = ContentModeRadio.IsChecked == true
             ? InstallMode.Content
             : DeluxeModeRadio.IsChecked == true ? InstallMode.Deluxe : InstallMode.Standard;
-        var contentUnlocked = _detectedGame?.DeluxeInstalled == true;
+        var contentUnlocked = _detectedGame is not null;
         var queuedContent = AddonSourcesList.Items.Cast<AddonQueueItem>().ToArray();
         var canInstallQueuedContent = mode == InstallMode.Content && contentUnlocked;
         _lastSkippedContentCount = !canInstallQueuedContent || ReplaceInstalledContentCheck.IsChecked == true
-            ? 0 : queuedContent.Count(item => item.IsInstalled);
+            ? 0 : queuedContent.Count(item => item.IsSelected && !item.WrongRegion && item.IsInstalled);
         return new InstallRequest(
             mode,
             PathUtility.Normalize(UserDirectoryText.Text),
             PathUtility.Normalize(GameLibraryText.Text),
             mode == InstallMode.Content ? null : EmptyToNull(PathUtility.Normalize(BaseSourceText.Text)),
             EmptyToNull(PathUtility.Normalize(PatchSourceText.Text)),
-            EmptyToNull(PathUtility.Normalize(DeluxeSourceText.Text)),
+            mode == InstallMode.Deluxe ? EmptyToNull(PathUtility.Normalize(DeluxeSourceText.Text)) : null,
             EmptyToNull(PathUtility.Normalize(PackageExtractorText.Text)),
             PathUtility.Normalize(AddonDirectoryText.Text),
             !canInstallQueuedContent
                 ? []
                 : queuedContent
-                    .Where(item => ReplaceInstalledContentCheck.IsChecked == true || !item.IsInstalled)
+                    .Where(item => item.IsSelected && !item.WrongRegion && (ReplaceInstalledContentCheck.IsChecked == true || !item.IsInstalled))
                     .Select(item => PathUtility.Normalize(item.Source)).ToArray(),
             titleId,
             (_installedContentVisible ? ContentBackupCheck.IsChecked : BackupCheck.IsChecked) == true,
@@ -2055,7 +2191,7 @@ public partial class MainWindow : Window
         var validation = _installer.Validate(request);
         if (!validation.IsValid)
         {
-            ShowStatus("Please fix the following:\n\n• " + string.Join("\n• ", validation.Errors), true);
+            ShowStatus("Please fix the following:\n• " + string.Join("\n• ", validation.Errors), true);
             return;
         }
 
@@ -2157,11 +2293,12 @@ public partial class MainWindow : Window
             else details = request.AddonSources.Count > 0
                     ? $"Rock Band 4 and {request.AddonSources.Count} additional-content item(s) were installed successfully."
                     : "Rock Band 4 was installed successfully.";
-            var launcher = ShadPs4Locator.FindLauncherExecutable(ShadPs4InstallText.Text.Trim());
-            new CompletionWindow(details, launcher, gameFolder) { Owner = this }.ShowDialog();
+            var completion = new CompletionWindow(details, gameFolder) { Owner = this };
+            completion.ShowDialog();
             TryDetectInstalledGame(showNotFound: false);
             if (_installedContentVisible) RefreshInstalledContent();
             RefreshDesktopShortcuts(showSuccess: false);
+            _ = CheckComponentsPassiveAsync();
         }
     }
 
@@ -2176,8 +2313,10 @@ public partial class MainWindow : Window
         _downloadCancellation = new CancellationTokenSource();
         DownloadShadPs4Button.IsEnabled = false;
         DownloadRb4ShadPs4Button.IsEnabled = false;
+        SetupDownloadRb4ShadPs4Button.IsEnabled = false;
         DownloadDeluxeButton.IsEnabled = false;
         DownloadExtractorButton.IsEnabled = false;
+        SetupDownloadExtractorButton.IsEnabled = false;
         CheckForUpdatesButton.IsEnabled = false;
         InstallAppUpdateButton.IsEnabled = false;
         InstallButton.IsEnabled = false;
@@ -2199,6 +2338,7 @@ public partial class MainWindow : Window
         UpdateEmulatorDownloadButtons();
         DownloadDeluxeButton.IsEnabled = true;
         DownloadExtractorButton.IsEnabled = true;
+        SetupDownloadExtractorButton.IsEnabled = true;
         CheckForUpdatesButton.IsEnabled = !_checkingForAppUpdates;
         InstallAppUpdateButton.IsEnabled = _latestAppRelease is not null;
         InstallButton.IsEnabled = true;
@@ -2236,6 +2376,9 @@ public partial class MainWindow : Window
         InstallButton.IsEnabled = true;
         InstallButton.Visibility = installing || _installedContentVisible ? Visibility.Collapsed : Visibility.Visible;
         InstallQueuedContentButton.IsEnabled = !installing;
+        HealthButton.IsEnabled = !installing;
+        SettingsButton.IsEnabled = !installing;
+        CreditsButton.IsEnabled = !installing;
         CancelButton.Visibility = installing ? Visibility.Visible : Visibility.Collapsed;
         CancelButton.Content = "Cancel";
         CancelButton.IsEnabled = true;
@@ -2409,7 +2552,10 @@ public partial class MainWindow : Window
             var normalized = PathUtility.Normalize(original);
             if (string.Equals(original, normalized, StringComparison.Ordinal)) continue;
             var titleId = _detectedGame?.TitleId ?? (EuTitleRadio.IsChecked == true ? "CUSA02901" : "CUSA02084");
-            AddonSourcesList.Items[index] = AddonContentInspector.Inspect(normalized, titleId, _installedContent);
+            var inspected = AddonContentInspector.Inspect(normalized, titleId, _installedContent);
+            if (!inspected.WrongRegion)
+                inspected.IsSelected = item.WrongRegion ? true : item.IsSelected;
+            AddonSourcesList.Items[index] = inspected;
             changed = true;
         }
         return changed;
@@ -2483,11 +2629,19 @@ public partial class MainWindow : Window
             var root = Path.GetPathRoot(request.GameLibrary);
             if (string.IsNullOrWhiteSpace(root)) return null;
             var free = new DriveInfo(root).AvailableFreeSpace;
-            var sourceBytes = new[] { request.BaseGameSource, request.PatchSource, request.DeluxeSource }
+            var fileSources = new[] { request.BaseGameSource, request.PatchSource, request.DeluxeSource }
                 .Concat(request.AddonSources)
                 .Where(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path))
+                .ToArray();
+            var pkgBytes = fileSources
+                .Where(PackageExtractor.IsPackage)
                 .Sum(path => new FileInfo(path!).Length);
-            var required = Math.Max(512L * 1024 * 1024, sourceBytes * 2);
+            var archiveBytes = fileSources
+                .Where(path => !PackageExtractor.IsPackage(path))
+                .Sum(path => new FileInfo(path!).Length);
+            // Unpacked PKGs occupy both staging and destination simultaneously on GameLibrary, plus container overhead.
+            var peakBytes = (long)(pkgBytes * 3.2) + (long)(archiveBytes * 2.2);
+            var required = Math.Max(512L * 1024 * 1024, peakBytes);
             return (free, required);
         }
         catch (Exception) { return null; }
@@ -2682,6 +2836,7 @@ public partial class MainWindow : Window
         UpdateRb4dxMaintenanceButton.IsEnabled = dxCanUpdate;
         UpdateRb4dxMainButton.IsEnabled = dxCanUpdate;
         RollbackRb4dxMainButton.IsEnabled = _detectedGame is not null && report.Rb4dx.RollbackAvailable;
+        UpdateEmulatorDownloadButtons();
 
         if (!showCheckSummaryBanner) return;
 

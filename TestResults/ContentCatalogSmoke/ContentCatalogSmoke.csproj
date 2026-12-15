@@ -9,5 +9,7 @@
     <Compile Include="..\..\Services\InstalledContentCatalogService.cs" Link="Services\InstalledContentCatalogService.cs" />
     <Compile Include="..\..\Models\InstalledContentItem.cs" Link="Models\InstalledContentItem.cs" />
     <Compile Include="..\..\Models\InstallRequest.cs" Link="Models\InstallRequest.cs" />
+    <Compile Include="..\..\Models\ContentOrganisation.cs" Link="Models\ContentOrganisation.cs" />
+    <Compile Include="..\..\Models\ContentSongDetails.cs" Link="Models\ContentSongDetails.cs" />
   </ItemGroup>
 </Project>

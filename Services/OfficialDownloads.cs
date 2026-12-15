@@ -234,6 +234,33 @@ internal static class OfficialDownloads
             ?? Directory.EnumerateFiles(directory, "shadPS4.exe", SearchOption.AllDirectories).FirstOrDefault();
     }
 
+    public static string? FindLatestDownloadedDeluxe()
+    {
+        var root = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "RB4ShadPS4Installer", "downloads", "RB4DX");
+        if (!Directory.Exists(root)) return null;
+
+        try
+        {
+            foreach (var dir in Directory.GetDirectories(root).OrderByDescending(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
+            {
+                var goldHen = Directory.EnumerateDirectories(dir, "GoldHEN", SearchOption.AllDirectories).FirstOrDefault();
+                if (goldHen is null) continue;
+                var rb4dx = Path.Combine(goldHen, "RB4DX");
+                if (!Directory.Exists(rb4dx)) continue;
+                var sourceRoot = Directory.GetParent(goldHen)?.FullName;
+                if (!string.IsNullOrWhiteSpace(sourceRoot))
+                    return sourceRoot;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+        return null;
+    }
+
     public static async Task<string> DownloadDeluxeAsync(
         IProgress<InstallProgress> progress,
         CancellationToken token)

@@ -1,0 +1,33 @@
+<UserControl x:Class="RB4ShadPS4Installer.LinkedContentView"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="{StaticResource BackgroundBrush}">
+ <Grid Margin="24">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <StackPanel Margin="0,0,0,16">
+   <TextBlock Text="Linked song folders" FontSize="28" FontWeight="Bold"/>
+   <TextBlock Text="Read extracted RB4 add-ons in place. Keep their drive and folder available. PKGs must be extracted first." TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="0,8,0,0"/>
+  </StackPanel>
+  <WrapPanel Grid.Row="1" Margin="0,0,0,12">
+   <Button Content="Choose folder…" Style="{StaticResource SecondaryButton}" Click="ChooseFolder"/>
+   <Button x:Name="SupportButton" Content="Install RB4 support core" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="InstallSupport"/>
+  </WrapPanel>
+  <ListBox x:Name="LinksList" Grid.Row="2" SelectionMode="Extended" HorizontalContentAlignment="Stretch"
+   Background="{StaticResource PanelBrush}" Foreground="{StaticResource TextBrush}" BorderBrush="{StaticResource PanelBorderBrush}">
+   <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="8">
+    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+    <TextBlock Text="{Binding Details}" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap"/>
+    <TextBlock Text="{Binding StorageStatus}" Foreground="{StaticResource MutedTextBrush}"/>
+    <TextBlock Text="{Binding Folder}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Folder}" FontSize="11"/>
+   </StackPanel></DataTemplate></ListBox.ItemTemplate>
+  </ListBox>
+  <StackPanel Grid.Row="3" Margin="0,12,0,0">
+   <TextBlock x:Name="StatusText" Text="Removing a link leaves all original files untouched." TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}"/>
+   <WrapPanel HorizontalAlignment="Right" Margin="0,12,0,0">
+    <Button Content="Enable selected" Style="{StaticResource SecondaryButton}" Click="EnableSelected"/>
+    <Button Content="Disable selected" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="DisableSelected"/>
+    <Button Content="Remove links" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="RemoveSelected"/>
+    <Button Content="Close" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Click="CloseClicked"/>
+   </WrapPanel>
+  </StackPanel>
+ </Grid>
+</UserControl>

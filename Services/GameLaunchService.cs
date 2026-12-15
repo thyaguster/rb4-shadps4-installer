@@ -47,12 +47,8 @@ internal static class GameLaunchService
 
         try
         {
-            // Prefer shadPS4QtLauncher.exe (-d -g) because it resolves the portable user\ profile
-            // beside the launcher rather than emulator\user\.
-            var qtLauncher = ShadPs4Locator.FindLauncherExecutable(shadPs4Directory);
-            if (qtLauncher is not null)
-                return qtLauncher;
-
+            // Launch the selected bundle directly. Qt's saved emulator selection can
+            // otherwise start an executable from a different installation.
             var managedEmulator = Path.Combine(shadPs4Directory, "emulator", "shadPS4.exe");
             if (File.Exists(managedEmulator))
                 return managedEmulator;
@@ -61,13 +57,18 @@ internal static class GameLaunchService
             if (File.Exists(directEmulator))
                 return directEmulator;
 
-            return Directory.EnumerateFiles(shadPs4Directory, "shadPS4.exe", SearchOption.AllDirectories).FirstOrDefault();
+            return ShadPs4Locator.FindLauncherExecutable(shadPs4Directory)
+                ?? Directory.EnumerateFiles(shadPs4Directory, "shadPS4.exe", SearchOption.AllDirectories).FirstOrDefault();
         }
         catch (UnauthorizedAccessException) { return null; }
         catch (IOException) { return null; }
     }
 
     public static Process LaunchGameSilently(string executable, InstalledGame game)
+        => Process.Start(BuildGameStartInfo(executable, game))
+            ?? throw new InvalidOperationException("Windows could not start the shadPS4 process.");
+
+    internal static ProcessStartInfo BuildGameStartInfo(string executable, InstalledGame game)
     {
         if (string.IsNullOrWhiteSpace(executable) || !File.Exists(executable))
             throw new FileNotFoundException("shadPS4 executable was not found.", executable);
@@ -77,19 +78,22 @@ internal static class GameLaunchService
             throw new FileNotFoundException($"Could not find eboot.bin for {game.TitleId}.", ebootPath);
 
         var isQtLauncher = Path.GetFileName(executable).Contains("QtLauncher", StringComparison.OrdinalIgnoreCase);
-        var arguments = isQtLauncher
-            ? $"-d -g \"{ebootPath}\""
-            : $"-g \"{ebootPath}\"";
-
-        var startInfo = new ProcessStartInfo(executable, arguments)
+        var executableDirectory = Path.GetDirectoryName(Path.GetFullPath(executable))!;
+        var workingDirectory = executableDirectory;
+        var parent = Directory.GetParent(executableDirectory)?.FullName;
+        if (!isQtLauncher && Path.GetFileName(executableDirectory).Equals("emulator", StringComparison.OrdinalIgnoreCase) &&
+            parent is not null && File.Exists(Path.Combine(parent, "shadPS4QtLauncher.exe")))
+            workingDirectory = parent; // The fork resolves portable user\ from its working directory.
+        var startInfo = new ProcessStartInfo(executable)
         {
-            WorkingDirectory = Path.GetDirectoryName(executable)!,
+            WorkingDirectory = workingDirectory,
             UseShellExecute = false,
             CreateNoWindow = true
         };
-
-        return Process.Start(startInfo)
-            ?? throw new InvalidOperationException("Windows could not start the shadPS4 process.");
+        if (isQtLauncher) startInfo.ArgumentList.Add("-d");
+        startInfo.ArgumentList.Add("-g");
+        startInfo.ArgumentList.Add(ebootPath);
+        return startInfo;
     }
 
     public static void LaunchSettings(string executable)

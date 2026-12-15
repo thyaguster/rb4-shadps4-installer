@@ -14,7 +14,10 @@ public sealed record InstallerPreferences(
     string? OfficialEmulatorReleaseTag = null,
     double LauncherMenuScale = 1.0,
     double LauncherIconScale = 1.0,
-    bool AutoCheckComponentUpdates = true);
+    bool AutoCheckComponentUpdates = true,
+    bool EnableCompanionOverlay = true,
+    string CompanionOverlayHotkey = "F9",
+    bool CompanionSimpleMode = true);
 
 public sealed record InstalledGame(
     string TitleId,

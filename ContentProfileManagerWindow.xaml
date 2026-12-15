@@ -1,0 +1,53 @@
+<Window x:Class="RB4ShadPS4Installer.ContentProfileManagerWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Content profiles" Width="920" Height="660" MinWidth="760" MinHeight="540"
+ WindowStartupLocation="CenterOwner" Background="{StaticResource BackgroundBrush}">
+ <Grid Margin="24">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <StackPanel Margin="0,0,0,20">
+   <TextBlock Text="Content profiles" FontSize="28" FontWeight="Bold"/>
+   <TextBlock Text="Choose which DLC and custom packages the game loads. Setlists are managed separately." TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" Margin="0,8,0,10"/>
+   <TextBlock x:Name="ActiveText" Foreground="#E6B85C"/>
+  </StackPanel>
+  <Grid Grid.Row="1">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="20"/><ColumnDefinition/></Grid.ColumnDefinitions>
+   <Grid>
+    <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <ListBox x:Name="ProfilesList" DisplayMemberPath="Display" SelectionChanged="ProfileSelected" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource PanelBorderBrush}" Foreground="{StaticResource TextBrush}"/>
+    <TextBlock x:Name="ProfilesEmptyText" Text="No profiles yet.&#10;Create one from your current selection." Margin="16" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" IsHitTestVisible="False"/>
+    <Button Grid.Row="1" Content="+ New profile" Style="{StaticResource SecondaryButton}" Margin="0,12,0,0" Click="NewProfile"/>
+   </Grid>
+   <Grid Grid.Column="2">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <StackPanel>
+     <TextBlock Text="Profile name" Margin="0,0,0,6"/>
+     <TextBox x:Name="NameBox" MaxLength="60" TextChanged="DraftChanged"/>
+    </StackPanel>
+    <TextBlock Grid.Row="1" Text="Include packages" Margin="0,16,0,8" FontWeight="SemiBold"/>
+    <ListBox x:Name="PackagesList" Grid.Row="2" HorizontalContentAlignment="Stretch" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource PanelBorderBrush}">
+     <ListBox.ItemTemplate><DataTemplate>
+      <CheckBox IsChecked="{Binding Included, Mode=TwoWay}" Checked="DraftChanged" Unchecked="DraftChanged" Margin="8" HorizontalContentAlignment="Stretch">
+       <StackPanel><TextBlock Text="{Binding Item.Name}" TextWrapping="Wrap"/><TextBlock Text="{Binding Item.StorageStatus}" Foreground="{StaticResource MutedTextBrush}" FontSize="11"/></StackPanel>
+      </CheckBox>
+     </DataTemplate></ListBox.ItemTemplate>
+    </ListBox>
+    <TextBlock x:Name="PackagesEmptyText" Grid.Row="2" Text="No add-on packages installed yet." TextWrapping="Wrap" Margin="16" Foreground="{StaticResource MutedTextBrush}" IsHitTestVisible="False"/>
+    <WrapPanel Grid.Row="3" Margin="0,12,0,0">
+     <Button Content="Save profile" Style="{StaticResource SecondaryButton}" Click="SaveProfile" Margin="0,0,8,8"/>
+     <Button x:Name="RenameButton" Content="Rename" Style="{StaticResource SecondaryButton}" Click="RenameProfile" Margin="0,0,8,8"/>
+     <Button x:Name="DeleteButton" Content="Delete" Style="{StaticResource SecondaryButton}" Click="DeleteProfile" Margin="0,0,0,8"/>
+    </WrapPanel>
+   </Grid>
+  </Grid>
+  <Grid Grid.Row="2" Margin="0,16,0,0">
+   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+    <TextBlock x:Name="StatusText" Text="Create a profile from the current enabled packages." TextWrapping="Wrap"/>
+    <TextBlock Text="Apply with RB4 closed. Files are kept; linked sources stay in place." TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" FontSize="11" Margin="0,6,0,0"/>
+   </StackPanel>
+   <Button x:Name="ApplyButton" Grid.Column="1" Content="Apply profile" Style="{StaticResource PrimaryButton}" Click="ApplyProfile" VerticalAlignment="Center" ToolTip="Save your choices before applying."/>
+   <Button Grid.Column="2" Content="Close" Style="{StaticResource SecondaryButton}" Click="CloseClicked" VerticalAlignment="Center" Margin="8,0,0,0"/>
+  </Grid>
+ </Grid>
+</Window>

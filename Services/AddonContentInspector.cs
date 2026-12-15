@@ -13,34 +13,40 @@ internal static class AddonContentInspector
         var displayName = Path.GetFileName(normalized.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
         if (Directory.Exists(normalized))
         {
-            var contentId = ReadExtractedContentId(normalized, expectedTitleId);
-            return new AddonQueueItem(normalized, displayName, contentId,
-                contentId is not null && IsInstalled(contentId, installed), contentId is not null);
+            AddonMetadata? metadata = null;
+            try
+            {
+                metadata = AddonMetadataService.ReadExtracted(normalized);
+                AddonMetadataService.Validate(metadata, expectedTitleId);
+                return new(normalized, string.IsNullOrWhiteSpace(metadata.Name) ? displayName : metadata.Name,
+                    metadata.ContentId, IsInstalled(metadata.ContentId, installed), true, DetectedRegion: metadata.TitleId);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                return new(normalized, displayName, metadata?.ContentId, false, false,
+                    WrongRegion: metadata is not null && !metadata.TitleId.Equals(expectedTitleId, StringComparison.OrdinalIgnoreCase),
+                    DetectedRegion: metadata?.TitleId, ValidationError: ex.Message);
+            }
         }
+        if (!PackageExtractor.IsPackage(normalized))
+            return new(normalized, displayName, null, false, false,
+                ValidationError: "Choose an RB4 .pkg or an extracted add-on folder. Loose charts need conversion first.");
 
         var packageName = Path.GetFileNameWithoutExtension(normalized);
+        var detectedPkgRegion = DetectRegionFromName(packageName);
+        var wrongPkgRegion = !string.IsNullOrWhiteSpace(detectedPkgRegion) &&
+                             !detectedPkgRegion.Equals(expectedTitleId, StringComparison.OrdinalIgnoreCase);
         var matched = installed
             .OrderByDescending(item => item.ContentId.Length)
             .FirstOrDefault(item => ContainsIdentity(packageName, item));
-        return new AddonQueueItem(normalized, displayName, matched?.ContentId, matched is not null, MetadataVerified: false);
+        return new AddonQueueItem(normalized, displayName, matched?.ContentId, matched is not null, MetadataVerified: false,
+            WrongRegion: wrongPkgRegion, DetectedRegion: detectedPkgRegion);
     }
 
-    private static string? ReadExtractedContentId(string source, string expectedTitleId)
+    private static string? DetectRegionFromName(string name)
     {
-        try
-        {
-            var sfoFiles = Directory.EnumerateFiles(source, "param.sfo", SearchOption.AllDirectories)
-                .Where(file => string.Equals(Path.GetFileName(Path.GetDirectoryName(file)), "sce_sys", StringComparison.OrdinalIgnoreCase));
-            foreach (var sfo in sfoFiles)
-            {
-                var values = ParamSfoReader.Read(sfo);
-                if (!values.TryGetValue("TITLE_ID", out var titleId) ||
-                    !titleId.Equals(expectedTitleId, StringComparison.OrdinalIgnoreCase)) continue;
-                if (values.TryGetValue("CONTENT_ID", out var contentId) && !string.IsNullOrWhiteSpace(contentId))
-                    return contentId.Trim();
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { }
+        if (name.Contains("CUSA02084", StringComparison.OrdinalIgnoreCase)) return "CUSA02084";
+        if (name.Contains("CUSA02901", StringComparison.OrdinalIgnoreCase)) return "CUSA02901";
         return null;
     }
 

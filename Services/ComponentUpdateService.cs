@@ -497,7 +497,7 @@ internal static class ComponentUpdateService
             throw new InvalidOperationException($"Close {string.Join(" and ", running)} before updating or rolling back.");
     }
 
-    private static string? ReadInstalledEmulatorTag(string directory, ManagedEmulatorChannel channel)
+    internal static string? ReadInstalledEmulatorTag(string directory, ManagedEmulatorChannel channel)
     {
         var file = Path.Combine(directory, channel == ManagedEmulatorChannel.LlysixRb4 ? Rb4BuildMarker : OfficialBuildMarker);
         if (!File.Exists(file)) return null;

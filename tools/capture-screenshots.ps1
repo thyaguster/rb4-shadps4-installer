@@ -198,6 +198,8 @@ try {
     [ScreenshotWindowApi]::SetForegroundWindow($process.MainWindowHandle) | Out-Null
 
     Save-WindowScreenshot $process (Join-Path $OutputDirectory "installer.png")
+    Select-AppRadio $process "RB4 Deluxe"
+    Save-WindowScreenshot $process (Join-Path $OutputDirectory "deluxe.png")
     Invoke-AppButton $process "⚙  Settings"
     Save-WindowScreenshot $process (Join-Path $OutputDirectory "settings.png")
     Scroll-AppElementIntoView $process "Import font folders"

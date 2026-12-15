@@ -47,15 +47,22 @@ internal static class ManagedEmulatorProfile
         var portableUser = GetPortableUserDirectory(applicationDirectory);
         Directory.CreateDirectory(portableUser);
         var marker = Path.Combine(portableUser, ProfileMarker);
-        if (File.Exists(marker)) return new ProfileMigrationResult(portableUser, false);
+        var hasDistinctSource = !string.IsNullOrWhiteSpace(existingUserDirectory) &&
+            Directory.Exists(existingUserDirectory) &&
+            !Path.GetFullPath(existingUserDirectory).Equals(Path.GetFullPath(portableUser), StringComparison.OrdinalIgnoreCase);
+
+        if (File.Exists(marker))
+        {
+            if (hasDistinctSource && !HasDeluxeData(portableUser))
+                await Task.Run(() => MigrateGoldHenData(existingUserDirectory!, portableUser, token), token);
+            return new ProfileMigrationResult(portableUser, false);
+        }
         var migrated = false;
 
-        if (!File.Exists(marker) && !string.IsNullOrWhiteSpace(existingUserDirectory) &&
-            Directory.Exists(existingUserDirectory) &&
-            !Path.GetFullPath(existingUserDirectory).Equals(Path.GetFullPath(portableUser), StringComparison.OrdinalIgnoreCase))
+        if (!File.Exists(marker) && hasDistinctSource)
         {
             progress?.Report(new InstallProgress(98, "Migrating shadPS4 settings and saves into the isolated RB4 profile"));
-            await Task.Run(() => MigrateUserData(existingUserDirectory, portableUser, token), token);
+            await Task.Run(() => MigrateUserData(existingUserDirectory!, portableUser, token), token);
             migrated = true;
         }
 
@@ -85,7 +92,7 @@ internal static class ManagedEmulatorProfile
         foreach (var directory in new[]
                  {
                      "custom_modules", "input_config", "game_data",
-                     "licenses", "patches", "cheats", "custom_configs", "custom_trophy"
+                     "licenses", "patches", "cheats", "custom_configs", "custom_trophy", "trophy"
                  })
             CopyDirectoryIfPresent(Path.Combine(source, directory), Path.Combine(destination, directory), token);
 
@@ -104,6 +111,18 @@ internal static class ManagedEmulatorProfile
             File.WriteAllText(configPath, config.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         }
 
+        MigrateGoldHenData(source, destination, token);
+    }
+
+    private static bool HasDeluxeData(string userDirectory)
+    {
+        var goldHen = Path.Combine(userDirectory, "data", "GoldHEN");
+        return Directory.Exists(goldHen) &&
+               Directory.EnumerateDirectories(goldHen, "RB4DX*", SearchOption.TopDirectoryOnly).Any();
+    }
+
+    private static void MigrateGoldHenData(string source, string destination, CancellationToken token)
+    {
         var sourceData = Path.Combine(source, "data");
         var rootGoldHen = Path.Combine(sourceData, "GoldHEN");
         if (Directory.Exists(rootGoldHen))

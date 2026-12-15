@@ -27,7 +27,7 @@ internal static class InstalledContentCatalogService
                              64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
             await using (var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true)))
             {
-                await writer.WriteLineAsync("\"Game title ID\",\"Name\",\"Content ID\",\"Type\",\"State\",\"Version\",\"Size (bytes)\",\"Folder\"");
+                await writer.WriteLineAsync("\"Game title ID\",\"Name\",\"Content ID\",\"Type\",\"State\",\"Version\",\"Size (bytes)\",\"Folder\",\"Collections\",\"Source label\",\"Original import\",\"Last imported (UTC)\",\"Import batch\",\"Storage\",\"Source available\"");
 
                 for (var index = 0; index < items.Count; index++)
                 {
@@ -39,11 +39,18 @@ internal static class InstalledContentCatalogService
                         titleId,
                         item.Name,
                         item.ContentId,
-                        item.IsCustomSong ? "Custom song / pack" : "DLC / unclassified",
+                        item.IsCustomSong ? "Custom song / pack" : item.EffectiveSource == ContentSourceKind.OfficialDlc ? "Official DLC · label" : "DLC / unclassified",
                         item.IsEnabled ? "Enabled" : "Disabled",
                         item.Version ?? string.Empty,
                         size.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                        item.Folder
+                        item.Folder,
+                        string.Join("; ", item.Collections ?? []),
+                        item.SourceLabel,
+                        item.ImportHistory?.LastOrDefault()?.SourcePath ?? string.Empty,
+                        item.ImportHistory?.LastOrDefault()?.ImportedAt.ToString("O") ?? string.Empty,
+                        item.ImportHistory?.LastOrDefault()?.BatchId ?? string.Empty,
+                        item.IsLinked ? "Linked external folder" : "Installed copy",
+                        item.IsAvailable ? "Yes" : "No"
                     };
                     await writer.WriteLineAsync(string.Join(",", fields.Select(EscapeCsv)));
                     var completed = index + 1;

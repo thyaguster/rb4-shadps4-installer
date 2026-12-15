@@ -20,8 +20,8 @@
             </StackPanel>
             <Border Grid.Row="2" Background="#11151C" CornerRadius="0,0,14,14" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="0,1,0,0">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="30,0">
-                    <Button Content="Cancel" Style="{StaticResource SecondaryButton}" Width="100" IsCancel="True" Click="CancelAction" />
-                    <Button x:Name="ConfirmButton" Style="{StaticResource PrimaryButton}" Width="145" Margin="10,0,0,0" IsDefault="True" Click="ConfirmAction" />
+                    <Button x:Name="CancelButton" Content="Cancel" Style="{StaticResource SecondaryButton}" Width="100" IsCancel="True" Click="CancelAction" />
+                    <Button x:Name="ConfirmButton" Style="{StaticResource PrimaryButton}" MinWidth="145" Margin="10,0,0,0" IsDefault="True" Click="ConfirmAction" />
                 </StackPanel>
             </Border>
         </Grid>

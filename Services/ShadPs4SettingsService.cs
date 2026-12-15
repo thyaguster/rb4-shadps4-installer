@@ -3,6 +3,8 @@ using System.Text.Json.Nodes;
 
 namespace RB4ShadPS4Installer.Services;
 
+internal sealed record PlayerInputConfig(string Controller, int Instrument, string InstrumentDevice);
+
 internal sealed record ShadPs4Settings(
     bool ConfigExists,
     string FullScreenMode,
@@ -20,7 +22,9 @@ internal sealed record ShadPs4Settings(
     bool BackgroundControllerInput,
     int CursorState,
     int MidiDrumsMinVelocity,
-    int MidiDrumsPulseMs)
+    int MidiDrumsPulseMs,
+    IReadOnlyList<PlayerInputConfig>? Players = null,
+    IReadOnlyList<string>? Mics = null)
 {
     public static ShadPs4Settings Defaults(bool configExists = false) => new(
         ConfigExists: configExists,
@@ -47,7 +51,6 @@ internal sealed record ShadPs4Settings(
         PresentMode = "Mailbox",
         VblankFrequency = 60,
         VolumeSlider = 100,
-        NeoMode = false,
         PipelineCacheEnabled = true,
         BackgroundControllerInput = true,
         CursorState = 1
@@ -93,7 +96,9 @@ internal static class ShadPs4SettingsService
                 BackgroundControllerInput: GetBool(input, "background_controller_input", false),
                 CursorState: Math.Clamp(GetInt(input, "cursor_state", 1), 0, 2),
                 MidiDrumsMinVelocity: Math.Clamp(GetInt(input, "midi_drums_min_velocity", 10), 0, 127),
-                MidiDrumsPulseMs: Math.Clamp(GetInt(input, "midi_drums_pulse_ms", 30), 5, 100));
+                MidiDrumsPulseMs: Math.Clamp(GetInt(input, "midi_drums_pulse_ms", 30), 5, 100),
+                Players: ReadPlayers(input),
+                Mics: ReadMics(input));
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
@@ -145,10 +150,95 @@ internal static class ShadPs4SettingsService
         input["cursor_state"] = Math.Clamp(settings.CursorState, 0, 2);
         input["midi_drums_min_velocity"] = Math.Clamp(settings.MidiDrumsMinVelocity, 0, 127);
         input["midi_drums_pulse_ms"] = Math.Clamp(settings.MidiDrumsPulseMs, 5, 100);
+        if (settings.Players is not null) WritePlayers(input, settings.Players);
+        if (settings.Mics is not null) WriteMics(input, settings.Mics);
 
         var temporary = configPath + ".rb4-installer.tmp";
         File.WriteAllText(temporary, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         File.Move(temporary, configPath, overwrite: true);
+    }
+
+    public static IReadOnlyList<PlayerInputConfig> DefaultPlayers() =>
+    [
+        new(string.Empty, 0, string.Empty),
+        new(string.Empty, 0, string.Empty),
+        new(string.Empty, 0, string.Empty),
+        new(string.Empty, 0, string.Empty)
+    ];
+
+    public static IReadOnlyList<string> DefaultMics() => ["Default Device", string.Empty, string.Empty];
+
+    private static IReadOnlyList<PlayerInputConfig> ReadPlayers(JsonObject? input)
+    {
+        var result = new List<PlayerInputConfig>(4);
+        var players = input?["players"] as JsonArray;
+        for (var i = 0; i < 4; i++)
+        {
+            var entry = players is not null && i < players.Count ? players[i] as JsonObject : null;
+            result.Add(new PlayerInputConfig(
+                Controller: GetString(entry, "controller", string.Empty),
+                Instrument: Math.Clamp(GetInt(entry, "instrument", 0), 0, 2),
+                InstrumentDevice: GetString(entry, "instrument_device", string.Empty)));
+        }
+        return result;
+    }
+
+    private static IReadOnlyList<string> ReadMics(JsonObject? input)
+    {
+        var defaults = DefaultMics();
+        var result = new List<string>(3);
+        var mics = input?["mics"] as JsonArray;
+        for (var i = 0; i < 3; i++)
+        {
+            var value = mics is not null && i < mics.Count
+                ? mics[i]?.GetValue<string>() ?? string.Empty
+                : defaults[i];
+            result.Add(value);
+        }
+        return result;
+    }
+
+    private static void WritePlayers(JsonObject input, IReadOnlyList<PlayerInputConfig> desired)
+    {
+        if (input["players"] is not JsonArray players)
+        {
+            players = new JsonArray();
+            input["players"] = players;
+        }
+        for (var i = 0; i < 4; i++)
+        {
+            while (players.Count <= i)
+            {
+                players.Add(new JsonObject
+                {
+                    ["controller"] = string.Empty,
+                    ["instrument"] = 0,
+                    ["instrument_device"] = string.Empty
+                });
+            }
+            if (players[i] is not JsonObject obj)
+            {
+                obj = new JsonObject();
+                players[i] = obj;
+            }
+            var cfg = i < desired.Count ? desired[i] : new PlayerInputConfig(string.Empty, 0, string.Empty);
+            obj["controller"] = cfg.Controller ?? string.Empty;
+            obj["instrument"] = Math.Clamp(cfg.Instrument, 0, 2);
+            obj["instrument_device"] = cfg.InstrumentDevice ?? string.Empty;
+        }
+    }
+
+    private static void WriteMics(JsonObject input, IReadOnlyList<string> desired)
+    {
+        if (input["mics"] is not JsonArray mics)
+        {
+            mics = new JsonArray();
+            input["mics"] = mics;
+        }
+        while (mics.Count < 3)
+            mics.Add(string.Empty);
+        for (var i = 0; i < 3; i++)
+            mics[i] = i < desired.Count ? (desired[i] ?? string.Empty) : string.Empty;
     }
 
     private static JsonObject EnsureSection(JsonObject root, string name)

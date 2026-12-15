@@ -26,7 +26,8 @@ public sealed record InstallRequest(
     string TitleId,
     bool CreateBackup,
     ShadPs4Profile EmulatorProfile = ShadPs4Profile.Standard,
-    bool ReplaceExistingContent = false);
+    bool ReplaceExistingContent = false,
+    IReadOnlyDictionary<string, string>? OriginalAddonSources = null);
 
 public sealed record ValidationResult(bool IsValid, IReadOnlyList<string> Errors, IReadOnlyList<string> Warnings);
 

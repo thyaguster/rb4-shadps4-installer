@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/thyaguster/rb4-shadps4-installer/releases/latest"><strong>Download latest release</strong></a>
+  <a href="https://github.com/thyaguster/rb4-shadps4-installer/releases"><strong>Download latest release</strong></a>
   ·
   <a href="#quick-start">Quick start</a>
   ·
@@ -38,16 +38,22 @@
 ## Features
 
 > [!WARNING]
-> **v0.8.40 Alpha — testing phase.** Automated checks pass, but complete installation, update, and recovery workflows still need broader real-world testing. Keep backups when testing this prerelease. Alpha downloads are available on the [Releases page](https://github.com/thyaguster/rb4-shadps4-installer/releases); the stable auto-update channel does not install prereleases.
+> **v0.8.41 Alpha — testing phase.** Automated checks pass, but complete installation, update, and recovery workflows still need broader real-world testing. Keep backups when testing this prerelease. Alpha downloads are available on the [Releases page](https://github.com/thyaguster/rb4-shadps4-installer/releases); the stable auto-update channel does not install prereleases.
 
 - **Installer & Updater**: Sets up base RB4 (`CUSA02084` USA / `CUSA02901` EU), `v2.21` update, **RB4 Deluxe**, **LlysiX RB4 shadPS4** (or official shadPS4), DLC/custom songs, PS4 `sys_modules` & fonts, with backups and rollback. App updates, the RB4 emulator build, and the extractor enforce SHA-256 verification; official emulator downloads verify published digests when available. RB4DX nightly downloads do not currently have an independently verified digest.
 - **Game launcher**: The controller-friendly launcher and PC mods are now part of [RB4 Overdrive](https://github.com/thyaguster/rb4-overdrive). This repository remains the installer.
-- **In-App Settings & Profiles**: Edit `config.json` (Display, Audio, Input/MIDI Drums, UI Scaling), toggle/profile DLC & custom songs, check play time, and import/export save data (`.zip` or folder).
+- **In-App Settings & Profiles**: Edit `config.json` (Display, Audio, Input/MIDI Drums, UI Scaling), browse packages and their songs, import PKGs/charts/CONs, manage collections and in-game setlists, check play time, and import/export save data (`.zip` or folder).
 - **Auto-Updates & Rollback**: Checks GitHub for app, shadPS4 fork, and RB4DX updates with one-click update and rollback. Emulator maintenance respects pinned versions. RB4DX revisions come from the installed artifact; builds without identifiable revision metadata are reported as unknown.
+
+## Screenshots
+
+| Standard RB4 setup | Optional RB4 Deluxe setup |
+| --- | --- |
+| ![Standard RB4 setup](docs/screenshots/installer-v0.8.41.png) | ![RB4 Deluxe setup](docs/screenshots/deluxe-v0.8.41.png) |
 
 ## Quick start
 
-1. Download **Setup** or **Portable** from [Releases](https://github.com/thyaguster/rb4-shadps4-installer/releases/latest).
+1. Download **Setup** or **Portable** from [Releases](https://github.com/thyaguster/rb4-shadps4-installer/releases).
 2. Let it set up the recommended **LlysiX RB4 shadPS4** build (or point to an existing shadPS4 folder).
 3. Add your own RB4 base/update PKGs or extracted folders (and optionally RB4 Deluxe & DLC/customs).
 4. Review and install.

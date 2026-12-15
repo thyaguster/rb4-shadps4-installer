@@ -25,19 +25,21 @@ try {
     New-Item -ItemType Directory -Force -Path $sfoDirectory,$destination,$user,$game | Out-Null
     [IO.File]::WriteAllText((Join-Path $destination "existing.txt"), "preserve")
 
-    $keys = [Text.Encoding]::UTF8.GetBytes("TITLE_ID`0CONTENT_ID`0")
+    $keys = [Text.Encoding]::UTF8.GetBytes("TITLE_ID`0CONTENT_ID`0CATEGORY`0")
     $title = [Text.Encoding]::UTF8.GetBytes("$titleId`0")
     $content = [Text.Encoding]::UTF8.GetBytes("$contentId`0")
-    $keyOffset = 52
+    $category = [Text.Encoding]::UTF8.GetBytes("ac`0")
+    $keyOffset = 68
     $dataOffset = $keyOffset + $keys.Length
     $stream = [IO.File]::Create((Join-Path $sfoDirectory "param.sfo"))
     $writer = [IO.BinaryWriter]::new($stream)
     try {
         $writer.Write([uint32]0x46535000); $writer.Write([uint32]0x00000101)
-        $writer.Write([uint32]$keyOffset); $writer.Write([uint32]$dataOffset); $writer.Write([uint32]2)
+        $writer.Write([uint32]$keyOffset); $writer.Write([uint32]$dataOffset); $writer.Write([uint32]3)
         $writer.Write([uint16]0); $writer.Write([uint16]0x0204); $writer.Write([uint32]$title.Length); $writer.Write([uint32]$title.Length); $writer.Write([uint32]0)
         $writer.Write([uint16]9); $writer.Write([uint16]0x0204); $writer.Write([uint32]$content.Length); $writer.Write([uint32]$content.Length); $writer.Write([uint32]$title.Length)
-        $writer.Write($keys); $writer.Write($title); $writer.Write($content)
+        $writer.Write([uint16]20); $writer.Write([uint16]0x0204); $writer.Write([uint32]$category.Length); $writer.Write([uint32]$category.Length); $writer.Write([uint32]($title.Length + $content.Length))
+        $writer.Write($keys); $writer.Write($title); $writer.Write($content); $writer.Write($category)
     }
     finally { $writer.Dispose(); $stream.Dispose() }
 
@@ -49,7 +51,7 @@ try {
     $profile = ([Enum]::Parse($profileType, "Standard")).PSObject.BaseObject
     $requestArguments = [object[]]@(
         $mode, [string]$user, [string]$games, $null, $null, $null, $null,
-        [string]$addonRoot, $stringList, [string]$titleId, $true, $profile, $false)
+        [string]$addonRoot, $stringList, [string]$titleId, $true, $profile, $false, $null)
     $request = $requestType.GetConstructors()[0].Invoke($requestArguments)
 
     $progressValueType = $assembly.GetType("RB4ShadPS4Installer.Models.InstallProgress", $true)

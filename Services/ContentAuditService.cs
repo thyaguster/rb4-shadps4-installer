@@ -12,11 +12,14 @@ internal static class ContentAuditService
     {
         var root = Path.GetFullPath(Path.Combine(addonDirectory, titleId));
         var findings = new List<ContentAuditFinding>();
+        var linked = LinkedContentService.Find(addonDirectory, titleId);
+        foreach (var item in linked.Where(i => !i.IsAvailable))
+            findings.Add(new(ContentAuditSeverity.Warning, "Linked source unavailable or changed", item.Name + " · original folder was not modified", item.Folder));
         if (!Directory.Exists(root))
         {
-            findings.Add(new(ContentAuditSeverity.Info, "No installed content folder",
-                "No per-game add-on folder exists yet. This is normal when no DLC or custom songs are installed.", root));
-            return new(titleId, root, 0, findings);
+            findings.Add(new(ContentAuditSeverity.Info, "No copied content folder",
+                $"No per-game copied add-on folder exists. {linked.Count} linked external package(s) registered.", root));
+            return new(titleId, root, linked.Count, findings);
         }
 
         string[] folders;
@@ -37,6 +40,11 @@ internal static class ContentAuditService
         }
 
         var contentIds = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in linked)
+        {
+            if (!contentIds.TryGetValue(item.ContentId, out var matches)) contentIds[item.ContentId] = matches = [];
+            matches.Add(item.Folder);
+        }
         for (var index = 0; index < folders.Length; index++)
         {
             token.ThrowIfCancellationRequested();
@@ -111,7 +119,7 @@ internal static class ContentAuditService
         if (findings.Count == 0)
             findings.Add(new(ContentAuditSeverity.Info, "No issues found",
                 "Every detected folder contains readable metadata for the selected region."));
-        return new(titleId, root, folders.Length, findings);
+        return new(titleId, root, folders.Length + linked.Count, findings);
     }
 
     private static string? FindParamSfo(string root, CancellationToken token)
