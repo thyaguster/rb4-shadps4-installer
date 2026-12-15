@@ -74,3 +74,7 @@ dotnet build -c Release
 Builds on work by the **shadPS4**, **LlysiX**, **mothership-q**, **MiloHax** (Rock Band 4 Deluxe), **AzaharPlus**, **LibForge**, and **Onyx** communities. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the in-app Credits page.
 
 Released under the [MIT License](LICENSE).
+
+---
+
+**Qui temporibus non mutatur, a temporibus superatur.**
